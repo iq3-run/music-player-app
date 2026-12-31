@@ -19,7 +19,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -43,27 +42,25 @@ class WidgetsTest {
         return view
     }
 
-    private fun assertFits(view: View) {
-        if (view !is ViewGroup) return
-        for (i in 0 until view.childCount) {
-            val child = view.getChildAt(i)
-            val name = child.toString()
-            assertTrue(child.height > 0 && child.width > 0, "$name is not visible")
-            assertTrue(child.top >= 0 && child.bottom <= view.height, "$name is cut off")
-            assertTrue(child.left >= 0 && child.right <= view.width, "$name is cut off")
-            assertFits(child)
+    /** Views that are not, or only partly, visible. */
+    private fun cutOff(view: View): List<String> {
+        if (view !is ViewGroup) return emptyList()
+        return (0 until view.childCount).map(view::getChildAt).flatMap {
+            val fits = it.width > 0 && it.height > 0 &&
+                it.left >= 0 && it.right <= view.width &&
+                it.top >= 0 && it.bottom <= view.height
+            (if (fits) emptyList() else listOf("$it in $view")) + cutOff(it)
         }
     }
 
+    private fun assertFits(view: View) = assertEquals(emptyList(), cutOff(view))
+
     @Test
     fun playbackFitsAtItsSmallestSizes() {
-        assertFits(
-            PlaybackWidget.render(context, song, R.layout.music_widgets_playback).show(180, 128),
-        )
-        assertFits(
+        val full = PlaybackWidget.render(context, song, R.layout.music_widgets_playback)
+        val compact =
             PlaybackWidget.render(context, song, R.layout.music_widgets_playback_compact)
-                .show(250, 56),
-        )
+        assertEquals(emptyList(), cutOff(full.show(180, 128)) + cutOff(compact.show(250, 56)))
     }
 
     @Test
@@ -83,7 +80,7 @@ class WidgetsTest {
         for (button in listOf(R.id.previous, R.id.play, R.id.next)) {
             view.findViewById<View>(button).performClick()
         }
-        ShadowLooper.idleMainLooper()
+        // They stay in the queue: receiving them would start the app.
         assertEquals(
             listOf("PREVIOUS", "TOGGLE", "NEXT"),
             shadowOf(RuntimeEnvironment.getApplication()).broadcastIntents.map { it.action },
