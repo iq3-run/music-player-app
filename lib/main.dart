@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:music_player/app.dart';
 import 'package:music_player/features/playback/audio_handler.dart';
+import 'package:music_player/features/widgets/widget_updater.dart';
 
 Future<void> main() async {
   final container = ProviderContainer(
@@ -22,6 +23,8 @@ Future<void> main() async {
       androidNotificationOngoing: true,
     ),
   );
+  // After the service, which playing from a widget needs.
+  WidgetUpdater(container).start();
   runApp(
     UncontrolledProviderScope(
       container: container,

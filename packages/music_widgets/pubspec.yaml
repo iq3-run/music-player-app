@@ -1,0 +1,27 @@
+name: music_widgets
+description: "音楽帖のホーム画面ウィジェット（Android）"
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.4
+  flutter: '>=3.50.0'
+
+dependencies:
+  # The Android side starts the engine that this plugin shares with playback.
+  audio_service: ^0.18.19
+  flutter:
+    sdk: flutter
+  meta: ^1.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  very_good_analysis: ^11.1.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.iq3run.music_widgets
+        pluginClass: MusicWidgetsPlugin

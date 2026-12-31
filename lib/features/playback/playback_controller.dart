@@ -146,6 +146,9 @@ class PlaybackController extends Notifier<PlaybackState> {
     return const PlaybackState();
   }
 
+  /// Completes when what was playing last time is back.
+  Future<void> get restored => _restored;
+
   Song? get _song => state.song;
   String _newId() => '${++_lastId}';
 

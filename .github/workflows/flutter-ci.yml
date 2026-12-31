@@ -58,11 +58,16 @@ jobs:
           java-version: "17"
       - run: flutter pub get
       - run: flutter build apk --debug
-      - run: ./gradlew :song_audio:testDebugUnitTest
-        working-directory: android
       - uses: actions/upload-artifact@v4
         with:
           name: music-player-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 7
           if-no-files-found: error
+      # Large files that Maven Central serves only so often.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('packages/music_widgets/android/build.gradle.kts') }}
+      - run: ./gradlew :song_audio:testDebugUnitTest :music_widgets:testDebugUnitTest
+        working-directory: android

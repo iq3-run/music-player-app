@@ -1,0 +1,33 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".PlaybackWidget"
+            android:exported="false"
+            android:label="@string/music_widgets_playback">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/music_widgets_playback"/>
+        </receiver>
+        <receiver
+            android:name=".PlaylistsWidget"
+            android:exported="false"
+            android:label="@string/music_widgets_playlists">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/music_widgets_playlists"/>
+        </receiver>
+        <service
+            android:name=".PlaylistRowsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS"/>
+        <receiver
+            android:name=".CommandReceiver"
+            android:exported="false"/>
+    </application>
+</manifest>

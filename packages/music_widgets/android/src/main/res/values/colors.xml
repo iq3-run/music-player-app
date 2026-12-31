@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same colours as the app (lib/core/theme.dart). -->
+<resources>
+    <color name="music_widgets_surface">#F5EBF3</color>
+    <color name="music_widgets_text">#1E1A1F</color>
+    <color name="music_widgets_text_secondary">#4B444D</color>
+    <color name="music_widgets_accent">#745186</color>
+    <color name="music_widgets_on_accent">#FFFFFF</color>
+    <color name="music_widgets_cover">#F0DCF4</color>
+    <color name="music_widgets_on_cover">#504255</color>
+    <color name="music_widgets_track">#CEC3CE</color>
+</resources>
