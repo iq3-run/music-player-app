@@ -164,6 +164,80 @@ void main() {
     expect(find.text('寝る前'), findsOneWidget);
   });
 
+  group('プレイリストの画面から曲を追加する', () {
+    Future<_App> openAddSongs(WidgetTester tester) async {
+      final app = await _open(tester);
+      app.files.picked = (
+        name: '通勤.m3u8',
+        bytes: utf8.encode('/music/昼.mp3\n'),
+      );
+      await tester.tapAndWait(find.text('プレイリスト'));
+      await tester.tapAndWait(find.byTooltip('ファイルから取り込む'));
+      await tester.tapAndWait(find.text('通勤'));
+      await tester.tapAndWait(find.byTooltip('曲を追加'));
+      return app;
+    }
+
+    List<Object?> saved(_App app) {
+      final json = jsonDecode(app.store.documents['playlists.json']!) as Map;
+      return ((json['playlists'] as List).single as Map)['paths'] as List;
+    }
+
+    testWidgets('検索して、タップで1曲ずつ入れられる', (tester) async {
+      final app = await openAddSongs(tester);
+      expect(find.text('追加済み'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '月');
+      await tester.pump();
+      expect(find.text('朝'), findsNothing);
+      await tester.tapAndWait(find.text('夜'));
+      expect(saved(app), ['/music/昼.mp3', '/music/夜.mp3']);
+      expect(find.text('追加済み'), findsOneWidget);
+      await tester.tapAndWait(find.text('元に戻す'));
+      expect(saved(app), ['/music/昼.mp3']);
+    });
+
+    testWidgets('長押しで複数選び、検索し直しても選択が残る', (tester) async {
+      final app = await openAddSongs(tester);
+      await tester.longPress(find.text('夜'));
+      await tester.pumpAndSettle();
+      expect(find.text('1曲を選択中'), findsOneWidget);
+      await tester.tapAndWait(find.text('昼'));
+      expect(find.text('1曲を選択中'), findsOneWidget, reason: '追加済みは選べない');
+      await tester.enterText(find.byType(TextField), '花');
+      await tester.pump();
+      await tester.tapAndWait(find.text('朝'));
+      expect(saved(app), ['/music/昼.mp3'], reason: '選択中のタップでは追加しない');
+      await tester.tapAndWait(find.text('2曲を追加'));
+      expect(saved(app), ['/music/昼.mp3', '/music/夜.mp3', '/music/朝.mp3']);
+      expect(find.textContaining('選択中'), findsNothing);
+    });
+
+    testWidgets('まとめて選択でき、戻る操作では選択だけをやめる', (tester) async {
+      await openAddSongs(tester);
+      await tester.longPress(find.text('朝'));
+      await tester.pumpAndSettle();
+      await tester.tapAndWait(find.byTooltip('表示中の曲をすべて選択'));
+      expect(find.text('2曲を追加'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('「通勤」に追加'), findsOneWidget);
+      expect(find.text('2曲を追加'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('曲を追加'), findsOneWidget);
+    });
+
+    testWidgets('保存に失敗したら、選択を残す', (tester) async {
+      final app = await openAddSongs(tester);
+      await tester.longPress(find.text('朝'));
+      await tester.pumpAndSettle();
+      app.store.failWrites = true;
+      await tester.tapAndWait(find.text('1曲を追加'));
+      expect(find.text('保存できませんでした'), findsOneWidget);
+      expect(find.text('1曲を選択中'), findsOneWidget);
+    });
+  });
+
   testWidgets('プレイリストを取り込み、見つからない曲を知らせる', (tester) async {
     final app = await _open(tester);
     app.files.picked = (

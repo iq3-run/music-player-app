@@ -9,6 +9,7 @@ import 'package:music_player/features/library/song_list_screen.dart';
 import 'package:music_player/features/library/song_tile.dart';
 import 'package:music_player/features/playback/mini_player.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
+import 'package:music_player/features/playlists/add_songs_screen.dart';
 import 'package:music_player/features/playlists/m3u.dart';
 import 'package:music_player/features/playlists/name_dialog.dart';
 import 'package:music_player/features/playlists/playlist.dart';
@@ -88,10 +89,19 @@ class PlaylistScreen extends ConsumerWidget {
     final controller = ref.read(playlistsProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
 
+    void addSongs() =>
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => AddSongsScreen(id)));
+
     return Scaffold(
       appBar: AppBar(
         title: Text(playlist.name),
         actions: [
+          IconButton(
+            tooltip: '曲を追加',
+            icon: const Icon(Icons.add),
+            onPressed: addSongs,
+          ),
           PopupMenuButton<_Action>(
             tooltip: 'プレイリストのメニュー',
             onSelected: (action) => _run(context, ref, action, playlist, songs),
@@ -125,9 +135,14 @@ class PlaylistScreen extends ConsumerWidget {
             if (songs.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(24),
-                child: Text(
-                  'まだ曲がありません。\n曲のメニューの「プレイリストに追加」から入れられます。',
-                  textAlign: TextAlign.center,
+                child: Text('まだ曲がありません。', textAlign: TextAlign.center),
+              ),
+            if (songs.isEmpty)
+              Center(
+                child: FilledButton.icon(
+                  onPressed: addSongs,
+                  icon: const Icon(Icons.add),
+                  label: const Text('曲を追加'),
                 ),
               ),
             if (missing > 0)
