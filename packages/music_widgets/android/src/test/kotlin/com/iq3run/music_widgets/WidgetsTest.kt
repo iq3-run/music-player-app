@@ -61,17 +61,21 @@ class WidgetsTest {
             ""
         }
 
-    private fun assertFits(view: View) = 
+    private fun assertFits(view: View) =
         assertEquals(emptyList(), cutOff(view), sizes(view))
 
     @Test
     fun playbackFitsAtItsSmallestSizes() {
-        val full = PlaybackWidget.render(context, song, R.layout.music_widgets_playback)
-        val compact =
+        // The tests run without a Japanese font, and what is shown instead is
+        // much higher.
+        val song = song.copy(title = "Morning", artist = "Hanako")
+        assertFits(
+            PlaybackWidget.render(context, song, R.layout.music_widgets_playback).show(180, 128),
+        )
+        assertFits(
             PlaybackWidget.render(context, song, R.layout.music_widgets_playback_compact)
-        for (view in listOf(full.show(180, 128), compact.show(250, 56))) {
-            assertEquals(emptyList(), cutOff(view), sizes(view))
-        }
+                .show(250, 56),
+        )
     }
 
     @Test
