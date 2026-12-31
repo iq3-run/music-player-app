@@ -1,0 +1,139 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:music_player/core/format.dart';
+import 'package:music_player/features/library/artwork.dart';
+import 'package:music_player/features/library/library.dart';
+import 'package:music_player/features/library/song_tile.dart';
+import 'package:music_player/features/playback/mini_player.dart';
+import 'package:music_player/features/playback/playback_controller.dart';
+import 'package:song_audio/song_audio.dart';
+
+/// A fixed list of songs, such as an album.
+class SongListScreen extends StatelessWidget {
+  const new({
+    required this.title,
+    required this.songs,
+    this.subtitle,
+    this.empty = '曲がありません。',
+    this.actions = const [],
+    super.key,
+  });
+
+  new group(SongGroup group, {super.key})
+    : title = group.name,
+      subtitle = group.subtitle,
+      songs = group.songs,
+      empty = '',
+      actions = const [];
+
+  final String title;
+  final String? subtitle;
+  final List<Song> songs;
+  final String empty;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(title), actions: actions),
+    body: songs.isEmpty
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(empty, textAlign: TextAlign.center),
+            ),
+          )
+        : SongList(
+            songs: songs,
+            header: SongListHeader(songs: songs, subtitle: subtitle),
+          ),
+    bottomNavigationBar: const MiniPlayer(),
+  );
+}
+
+class SongList extends ConsumerWidget {
+  const new({required this.songs, this.header, super.key});
+
+  final List<Song> songs;
+  final Widget? header;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => CustomScrollView(
+    slivers: [
+      SliverToBoxAdapter(child: header),
+      SliverList.builder(
+        itemCount: songs.length,
+        itemBuilder: (context, i) => SongTile(
+          songs[i],
+          onTap: () =>
+              ref.read(playbackProvider.notifier).playSongs(songs, start: i),
+        ),
+      ),
+      const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
+    ],
+  );
+}
+
+class SongListHeader extends StatelessWidget {
+  const new({required this.songs, this.subtitle, super.key});
+
+  final List<Song> songs;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = songs.fold(Duration.zero, (sum, s) => sum + s.duration);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Row(
+        spacing: 16,
+        children: [
+          Artwork(songs.first, size: 112, radius: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                Text('${songs.length}曲・${formatClock(total)}'),
+                PlayButtons(songs),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PlayButtons extends ConsumerWidget {
+  const new(this.songs, {super.key});
+
+  final List<Song> songs;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.read(playbackProvider.notifier);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        FilledButton.icon(
+          onPressed: () => playback.playSongs(songs, shuffle: false),
+          icon: const Icon(Icons.play_arrow),
+          label: const Text('再生'),
+        ),
+        FilledButton.tonalIcon(
+          onPressed: () => playback.playSongs(songs, shuffle: true),
+          icon: const Icon(Icons.shuffle),
+          label: const Text('シャッフル'),
+        ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,93 @@
+import 'package:meta/meta.dart';
+
+/// A song on the device, as Android's media library describes it.
+@immutable
+class Song {
+  const new({
+    required this.path,
+    required this.uri,
+    required this.title,
+    required this.duration,
+    this.artist,
+    this.album,
+    this.albumId,
+    this.genre,
+    this.track,
+    this.year,
+    this.addedAt = 0,
+    this.modifiedAt = 0,
+  });
+
+  factory fromJson(Map<String, dynamic> json) => Song(
+    path: json['path'] as String,
+    uri: json['uri'] as String,
+    title: _known(json['title']) ?? _fileName(json['path'] as String),
+    duration: Duration(milliseconds: (json['durationMs'] ?? 0) as int),
+    artist: _known(json['artist']),
+    album: _known(json['album']),
+    albumId: json['albumId'] as int?,
+    genre: _known(json['genre']),
+    track: _positive(json['track']),
+    year: _positive(json['year']),
+    addedAt: (json['addedAt'] ?? 0) as int,
+    modifiedAt: (json['modifiedAt'] ?? 0) as int,
+  );
+
+  /// Identifies the song. Unlike Android's own IDs, it survives the media
+  /// library being rebuilt.
+  final String path;
+
+  /// Where to play it from.
+  final String uri;
+  final String title;
+  final Duration duration;
+
+  /// Null, like the other tags, if the file doesn't tell.
+  final String? artist;
+  final String? album;
+  final int? albumId;
+  final String? genre;
+  final int? track;
+  final int? year;
+
+  /// Seconds since the epoch.
+  final int addedAt;
+  final int modifiedAt;
+
+  /// Songs with the same key share one cover picture. Android files songs
+  /// without an album tag under their folder's name, and those have nothing
+  /// to do with each other.
+  String get artworkKey => albumId != null && album != null && album != _folder
+      ? 'album-$albumId'
+      : 'song-${Uri.parse(uri).pathSegments.lastOrNull}';
+
+  String? get _folder {
+    final parts = path.split('/');
+    return parts.length < 2 ? null : parts[parts.length - 2];
+  }
+
+  Map<String, Object?> toJson() => {
+    'path': path,
+    'uri': uri,
+    'title': title,
+    'durationMs': duration.inMilliseconds,
+    'artist': ?artist,
+    'album': ?album,
+    'albumId': ?albumId,
+    'genre': ?genre,
+    'track': ?track,
+    'year': ?year,
+    'addedAt': addedAt,
+    'modifiedAt': modifiedAt,
+  };
+
+  static String? _known(Object? tag) {
+    final text = (tag as String?)?.trim();
+    return text == null || text.isEmpty || text == '<unknown>' ? null : text;
+  }
+
+  static int? _positive(Object? n) => n is int && n > 0 ? n : null;
+
+  static String _fileName(String path) =>
+      path.split('/').last.replaceFirst(RegExp(r'\.[^.]+$'), '');
+}

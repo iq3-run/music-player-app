@@ -1,0 +1,27 @@
+name: music_player
+description: "曲の音量を揃えて聴く音楽再生アプリ"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  app_kit:
+    path: packages/app_kit
+  audio_service: ^0.18.19
+  file_picker: ^13.6.3
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  material_ui: ^1.14.0
+  song_audio:
+    path: packages/song_audio
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  very_good_analysis: ^11.1.0
+
+flutter:
+  uses-material-design: true

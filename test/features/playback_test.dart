@@ -1,0 +1,332 @@
+import 'dart:convert';
+
+import 'package:app_kit/app_kit.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:music_player/features/library/library_controller.dart';
+import 'package:music_player/features/loudness/loudness_controller.dart';
+import 'package:music_player/features/playback/audio_handler.dart';
+import 'package:music_player/features/playback/play_history.dart';
+import 'package:music_player/features/playback/playback_controller.dart';
+import 'package:music_player/features/settings/settings_controller.dart';
+import 'package:song_audio/song_audio.dart';
+
+import '../fakes.dart';
+
+final List<Song> _songs = [for (final t in 'ABCDEF'.split('')) song(t)];
+
+class _Setup {
+  new({MemoryDocumentStore? store, List<Song>? songs, FakeDevice? device})
+    : store = store ?? MemoryDocumentStore(),
+      device = device ?? FakeDevice(songs ?? _songs) {
+    container = ProviderContainer.test(
+      retry: (_, _) => null,
+      overrides: testOverrides(
+        device: this.device,
+        player: player,
+        store: this.store,
+      ),
+    );
+  }
+
+  final MemoryDocumentStore store;
+  final FakeDevice device;
+  final player = FakePlayer();
+  late final ProviderContainer container;
+
+  Future<PlaybackController> start() async {
+    await container.read(settingsProvider.future);
+    await container.read(libraryProvider.notifier).refresh();
+    container.listen(playbackProvider, (_, _) {});
+    final playback = container.read(playbackProvider.notifier);
+    await settle();
+    return playback;
+  }
+
+  PlaybackState get state => container.read(playbackProvider);
+  List<String> get order => [for (final e in state.queue.entries) e.song.title];
+
+  /// Longer than the time the player's reports are ignored for.
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 350));
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('選んだ曲から再生し、曲が終わると次へ進む', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs, start: 2);
+    expect(s.player.title, 'C');
+    expect(s.state.playing, isTrue);
+    s.player.finish();
+    expect(s.state.song!.title, 'D');
+  });
+
+  test('並べ替え、追加、取り外しをしても、再生中の曲は途切れない', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs.sublist(0, 4), start: 1);
+    final loads = s.player.loads;
+    await playback.move(3, 0);
+    await playback.enqueue([_songs[4]], next: true);
+    await playback.enqueue([_songs[5]], next: false);
+    await playback.removeAt(1);
+    expect(s.order, ['D', 'B', 'E', 'C', 'F']);
+    expect(s.player.titles, s.order);
+    expect(s.player.title, 'B');
+    expect(s.player.loads, loads);
+  });
+
+  test('並べ替えの直後に曲が終わっても、表示がずれない', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs);
+    await playback.move(5, 1);
+    s.player.finish();
+    await s.settle();
+    expect(s.state.song!.title, 'F');
+  });
+
+  test('再生中の曲を外すと、次の曲へ移る', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs, start: 5);
+    await playback.removeAt(5);
+    expect(s.state.song!.title, 'E');
+    expect(s.player.title, 'E');
+    await playback.clearOthers();
+    await playback.removeAt(0);
+    expect(s.state.song, isNull);
+    expect(s.state.playing, isFalse);
+  });
+
+  test('シャッフルをやめると、元の順に戻る', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs, start: 2);
+    await playback.setShuffle(on: true);
+    expect(s.order.first, 'C');
+    expect(s.order, isNot(['C', 'A', 'B', 'D', 'E', 'F']));
+    expect(s.player.titles, s.order);
+    await playback.enqueue([song('追加')], next: true);
+    await playback.setShuffle(on: false);
+    expect(s.order, ['A', 'B', 'C', '追加', 'D', 'E', 'F']);
+    expect(s.state.song!.title, 'C');
+  });
+
+  test('「前の曲」は、少し進んでいれば曲の頭に戻す', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs, start: 1);
+    s.player.advance(const Duration(seconds: 10));
+    await playback.previous();
+    expect(s.player.title, 'B');
+    expect(s.player.position, Duration.zero);
+    await playback.previous();
+    expect(s.player.title, 'A');
+  });
+
+  test('最後の曲の次は、全曲リピートのときだけ先頭に戻る', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs, start: 5);
+    await playback.next();
+    expect(s.player.title, 'F');
+    await playback.setRepeat(PlayerRepeat.all);
+    await playback.next();
+    expect(s.player.title, 'A');
+  });
+
+  test('10秒送りは、曲の範囲を超えない', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs);
+    await playback.seekBy(const Duration(seconds: -10));
+    expect(s.player.position, Duration.zero);
+    await playback.seek(const Duration(minutes: 9));
+    expect(s.player.position, _songs.first.duration);
+  });
+
+  test('アプリを開き直すと、続きから再生できる', () async {
+    final first = _Setup();
+    var playback = await first.start();
+    await playback.playSongs(_songs, start: 1);
+    await playback.setSpeed(1.25);
+    await playback.setPitch(-2);
+    await playback.setRepeat(PlayerRepeat.all);
+    await playback.setShuffle(on: true);
+    first.player.advance(const Duration(seconds: 42));
+    await playback.pause();
+
+    // One of the songs has been deleted meanwhile.
+    final second = _Setup(store: first.store, songs: _songs.sublist(1));
+    playback = await second.start();
+    expect(second.order, [...first.order]..remove('A'));
+    expect(second.player.title, 'B');
+    expect(second.player.position, const Duration(seconds: 42));
+    expect(second.player.isPlaying, isFalse);
+    expect(second.player.speed, 1.25);
+    expect(second.player.semitones, -2);
+    expect(second.player.repeat, PlayerRepeat.all);
+    await playback.enqueue([song('新')], next: false);
+    final ids = {for (final e in second.state.queue.entries) e.id};
+    expect(ids, hasLength(second.order.length));
+  });
+
+  test('壊れた再生リストの記録があっても使える', () async {
+    final s = _Setup(
+      store: MemoryDocumentStore()..documents['queue.json'] = '{',
+    );
+    final playback = await s.start();
+    await playback.playSongs(_songs);
+    expect(s.player.title, 'A');
+  });
+
+  test('再生できない曲は飛ばし、続くようなら止まる', () async {
+    final s = _Setup();
+    s.player.broken = {'A', 'B'};
+    final playback = await s.start();
+    await playback.playSongs(_songs);
+    await s.settle();
+    expect(s.state.song!.title, 'C');
+    expect(s.state.playing, isTrue);
+    expect(s.state.failedTitle, 'B');
+
+    s.player.broken = {..._songs.map((s) => s.title)};
+    await playback.playSongs(_songs);
+    await s.settle();
+    expect(s.state.playing, isFalse);
+    expect(s.state.song!.title, 'E');
+    s.player.broken = {};
+    await playback.play();
+    expect(s.state.playing, isTrue);
+  });
+
+  group('音量を揃える', () {
+    test('曲ごとに調整し、設定を切ると元に戻す', () async {
+      final device = FakeDevice(_songs)
+        ..loudness = {
+          'A': const Loudness(lufs: -8, peakDb: 0),
+          'B': const Loudness(lufs: -20, peakDb: -7),
+        };
+      final s = _Setup(device: device);
+      final playback = await s.start();
+      await playback.playSongs(_songs);
+      await s.settle();
+      expect(s.player.gain, -6);
+      s.player.finish();
+      expect(s.player.gain, 6);
+      s.player.finish();
+      expect(s.player.gain, 0, reason: '分析できない曲はそのまま');
+      await playback.jumpTo(0);
+      await s.container
+          .read(settingsProvider.notifier)
+          .edit((x) => x.copyWith(levelVolume: false));
+      expect(s.player.gain, 0);
+    });
+
+    test('分析は1曲1回だけ行い、変更された曲はやり直す', () async {
+      final loudness = {
+        for (final x in _songs) x.title: const Loudness(lufs: -9, peakDb: 0),
+      }..remove('F');
+      final first = _Setup(device: FakeDevice(_songs)..loudness = loudness);
+      await first.start();
+      await first.container.read(loudnessProvider.future);
+      await first.settle();
+      expect(first.device.measured, hasLength(6));
+
+      final second = _Setup(
+        store: first.store,
+        songs: [..._songs.sublist(1), song('A', modifiedAt: 2)],
+      )..device.loudness = loudness;
+      await second.start();
+      await second.settle();
+      expect(second.device.measured, ['A']);
+      final state = second.container.read(loudnessProvider).requireValue;
+      expect(state.remaining, 0);
+    });
+  });
+
+  test('30秒以上聴いた曲を1回と数える', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs);
+    s.player.advance(const Duration(seconds: 20));
+    await playback.next();
+    s.player
+      ..advance(const Duration(seconds: 31))
+      ..advance(const Duration(seconds: 31));
+    await s.settle();
+    final history = await s.container.read(playHistoryProvider.future);
+    expect(history.plays.map((p) => p.path), [_songs[1].path]);
+  });
+
+  group('スリープタイマー', () {
+    test('時間がたつと止まる', () async {
+      final s = _Setup();
+      final playback = await s.start();
+      await playback.playSongs(_songs);
+      playback.sleepIn(const Duration(milliseconds: 50));
+      expect(s.state.sleepAt, isNotNull);
+      await s.settle();
+      expect(s.state.playing, isFalse);
+      expect(s.state.sleepAt, isNull);
+    });
+
+    for (final repeat in PlayerRepeat.values) {
+      test('曲の終わりで止まる（$repeat）', () async {
+        final s = _Setup();
+        final playback = await s.start();
+        await playback.playSongs(_songs);
+        await playback.setRepeat(repeat);
+        playback.sleepAfterSong();
+        s.player.advance(const Duration(minutes: 3, seconds: 59));
+        expect(s.state.playing, isTrue);
+        s.player.finish();
+        await s.settle();
+        expect(s.state.playing, isFalse);
+        expect(s.state.sleepAfterSong, isFalse);
+      });
+    }
+  });
+
+  test('通知とBluetoothに曲の情報を渡し、操作を受け付ける', () async {
+    final s = _Setup(
+      songs: [
+        song('A', artist: '歌手', album: '盤'),
+        song('B'),
+      ],
+    );
+    final playback = await s.start();
+    final handler = MusicAudioHandler(s.container);
+    await playback.playSongs(s.device.songs);
+    await s.settle();
+    final item = handler.mediaItem.value!;
+    expect((item.title, item.artist, item.album), ('A', '歌手', '盤'));
+    expect(item.duration, const Duration(minutes: 4));
+    expect(handler.playbackState.value.playing, isTrue);
+    await handler.skipToNext();
+    await s.settle();
+    expect(handler.mediaItem.value!.title, 'B');
+    await handler.seek(const Duration(minutes: 1));
+    expect(
+      handler.playbackState.value.updatePosition,
+      const Duration(minutes: 1),
+    );
+    await handler.pause();
+    expect(s.player.isPlaying, isFalse);
+    expect(handler.playbackState.value.playing, isFalse);
+  });
+
+  test('再生位置は保存し続ける', () async {
+    final s = _Setup();
+    final playback = await s.start();
+    await playback.playSongs(_songs);
+    s.player.advance(const Duration(seconds: 12));
+    await s.settle();
+    final saved = jsonDecode(s.store.documents['position.json']!) as Map;
+    expect(saved['ms'], 12000);
+  });
+}

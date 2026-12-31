@@ -1,0 +1,27 @@
+name: song_audio
+description: "端末の曲の読み取り、再生、音量の分析（Android）"
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.4
+  flutter: '>=3.50.0'
+
+dependencies:
+  audio_session: ^0.2.4
+  flutter:
+    sdk: flutter
+  just_audio: ^0.10.6
+  meta: ^1.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  very_good_analysis: ^11.1.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.iq3run.song_audio
+        pluginClass: SongAudioPlugin
