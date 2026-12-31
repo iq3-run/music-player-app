@@ -53,14 +53,25 @@ class WidgetsTest {
         }
     }
 
-    private fun assertFits(view: View) = assertEquals(emptyList(), cutOff(view))
+    /** Every view in [view] with its place, to see what takes the room. */
+    private fun sizes(view: View, indent: String = "\n"): String = "$indent$view" +
+        if (view is ViewGroup) {
+            (0 until view.childCount).joinToString("") { sizes(view.getChildAt(it), "$indent  ") }
+        } else {
+            ""
+        }
+
+    private fun assertFits(view: View) = 
+        assertEquals(emptyList(), cutOff(view), sizes(view))
 
     @Test
     fun playbackFitsAtItsSmallestSizes() {
         val full = PlaybackWidget.render(context, song, R.layout.music_widgets_playback)
         val compact =
             PlaybackWidget.render(context, song, R.layout.music_widgets_playback_compact)
-        assertEquals(emptyList(), cutOff(full.show(180, 128)) + cutOff(compact.show(250, 56)))
+        for (view in listOf(full.show(180, 128), compact.show(250, 56))) {
+            assertEquals(emptyList(), cutOff(view), sizes(view))
+        }
     }
 
     @Test
