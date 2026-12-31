@@ -19,9 +19,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
+// Otherwise text has the same height at every size.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WidgetsTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val song = Playback("朝", "花子", null, playing = true, permille = 250)
@@ -66,9 +69,6 @@ class WidgetsTest {
 
     @Test
     fun playbackFitsAtItsSmallestSizes() {
-        // The tests run without a Japanese font, and what is shown instead is
-        // much higher.
-        val song = song.copy(title = "Morning", artist = "Hanako")
         assertFits(
             PlaybackWidget.render(context, song, R.layout.music_widgets_playback).show(180, 128),
         )
@@ -82,6 +82,7 @@ class WidgetsTest {
     fun showsTheSong() {
         val view = PlaybackWidget.render(context, song, R.layout.music_widgets_playback)
             .show(300, 130)
+        println(sizes(view))
         assertEquals("朝", view.findViewById<TextView>(R.id.title).text)
         assertEquals("花子", view.findViewById<TextView>(R.id.artist).text)
         assertEquals(250, view.findViewById<ProgressBar>(R.id.progress).progress)
