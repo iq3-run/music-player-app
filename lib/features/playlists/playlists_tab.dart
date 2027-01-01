@@ -13,6 +13,7 @@ import 'package:music_player/features/playlists/m3u.dart';
 import 'package:music_player/features/playlists/playlist_files.dart';
 import 'package:music_player/features/playlists/playlist_screen.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
+import 'package:music_player/features/record/record_screen.dart';
 import 'package:song_audio/song_audio.dart';
 
 const _autoLength = 100;
@@ -111,6 +112,12 @@ class PlaylistsTab extends ConsumerWidget {
             ),
             auto(Icons.trending_up, 'よく聴く曲', most),
             auto(Icons.history, '最近聴いた曲', recent),
+            ListTile(
+              leading: const Icon(Icons.bar_chart),
+              title: const Text('再生の記録'),
+              subtitle: const Text('月や年ごとの回数と、よく聴いた曲'),
+              onTap: () => open(const RecordScreen()),
+            ),
             auto(Icons.fiber_new_outlined, '最近追加した曲', added),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 4, 4),

@@ -257,6 +257,39 @@ void main() {
     expect(find.text('ドライブ'), findsOneWidget);
   });
 
+  testWidgets('再生の記録を、全期間から月まで絞り込める', (tester) async {
+    String play(String title, DateTime at) => jsonEncode({
+      'path': '/music/$title.mp3',
+      'at': at.millisecondsSinceEpoch,
+    });
+    await _open(
+      tester,
+      documents: {
+        'plays.jsonl': [
+          play('夜', DateTime(2026, 11, 3)),
+          play('夜', DateTime(2026, 11, 3)),
+          play('朝', DateTime(2027, 1, 4)),
+        ].join('\n'),
+      },
+    );
+    await tester.tapAndWait(find.text('プレイリスト'));
+    await tester.tapAndWait(find.text('再生の記録'));
+    expect(find.text('2027年1月'), findsOneWidget);
+    expect(find.text('朝'), findsOneWidget);
+    expect(find.text('夜'), findsNothing);
+    await tester.tapAndWait(find.byTooltip('前の期間'));
+    expect(find.text('この期間の記録はありません。'), findsOneWidget);
+
+    await tester.tapAndWait(find.text('全期間'));
+    await tester.tapAndWait(find.bySemanticsLabel('2026年 2回'));
+    await tester.tapAndWait(find.bySemanticsLabel('11月 2回'));
+    expect(find.text('2026年11月'), findsOneWidget);
+    await tester.tapAndWait(find.bySemanticsLabel('3日 2回'));
+    expect(find.text('3日 2回'), findsOneWidget);
+    await tester.tapAndWait(find.text('夜'));
+    expect(find.byTooltip('一時停止'), findsOneWidget);
+  });
+
   testWidgets('似た曲を探せる', (tester) async {
     await _open(tester);
     await tester.tapAndWait(find.byTooltip('「朝」のメニュー'));
@@ -572,7 +605,15 @@ void main() {
     ('小さい画面で文字が大きい', const Size(320, 640), 1.5),
   ]) {
     testWidgets('$nameでも、はみ出さない', (tester) async {
-      await _open(tester);
+      await _open(
+        tester,
+        documents: {
+          'plays.jsonl': jsonEncode({
+            'path': '/music/朝.mp3',
+            'at': DateTime(2027, 1, 4).millisecondsSinceEpoch,
+          }),
+        },
+      );
       await tester.openPlayer();
       tester.view.physicalSize = size;
       tester.platformDispatcher.textScaleFactorTestValue = scale;
@@ -586,6 +627,17 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tapAndWait(find.byType(BackButton));
       await tester.tapAndWait(find.byType(CloseButton));
+      expect(tester.takeException(), isNull);
+      await tester.tapAndWait(find.text('プレイリスト'));
+      await tester.scrollUntilVisible(find.text('再生の記録'), 50);
+      await tester.ensureVisible(find.text('再生の記録'));
+      await tester.pumpAndSettle();
+      await tester.tapAndWait(find.text('再生の記録'));
+      await tester.scrollUntilVisible(find.textContaining('最も多い日'), 50);
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(find.text('年'), -50);
+      await tester.tapAndWait(find.text('年'));
+      await tester.scrollUntilVisible(find.textContaining('最も多い月'), 50);
       expect(tester.takeException(), isNull);
     });
   }
