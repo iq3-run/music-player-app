@@ -133,6 +133,15 @@ void main() {
     expect(car.state.queue.current!.playlist, 'drive');
   });
 
+  test('シャッフルの後でも、選んだ曲からは一覧の順に再生する', () async {
+    final car = _Car();
+    await car.play(['曲', 'シャッフル再生']);
+    await car.play(['アルバム', '春', '朝']);
+    expect(car.state.queue.isShuffled, isFalse);
+    expect(car.player.titles, ['朝', '夜の道']);
+    expect(car.player.title, '朝');
+  });
+
   test('長い一覧は分けて見せ、再生は全体を続ける', () async {
     final car = _Car(
       songs: [
@@ -243,6 +252,14 @@ void main() {
           .toggleFavorite(_songs[3].path);
       await car.handler.playFromSearch('お気に入り');
       expect(car.player.titles, ['春']);
+    });
+
+    test('シャッフルの後でも、頼んだものは順に再生する', () async {
+      final car = await start();
+      await car.play(['曲', 'シャッフル再生']);
+      await car.handler.playFromSearch('青井');
+      expect(car.state.queue.isShuffled, isFalse);
+      expect(car.player.titles, ['朝', '夜の道']);
     });
 
     test('同じ名前の曲を、アルバムより先に選ぶ', () async {

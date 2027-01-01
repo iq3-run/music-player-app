@@ -226,7 +226,8 @@ class CarBrowser {
     return (songs: songs, playlist: kind == 'playlist' ? '$arg' : null);
   }
 
-  /// Plays what was chosen from a list, and then the rest of that list.
+  /// Plays what was chosen from a list, and then the rest of that list. In
+  /// order, as the car has no button to end an earlier shuffle.
   Future<void> play(String id) => _guarded(() async {
     if (!await _isAllowed) return;
     if (_decoded(id) case [
@@ -241,7 +242,12 @@ class CarBrowser {
       if (rest case [final String path]) {
         final start = songs.indexWhere((s) => s.path == path);
         if (start < 0) return;
-        await _playback.playSongs(songs, start: start, playlist: playlist);
+        await _playback.playSongs(
+          songs,
+          start: start,
+          shuffle: false,
+          playlist: playlist,
+        );
       } else {
         await _playback.playSongs(songs, shuffle: true, playlist: playlist);
       }
@@ -292,7 +298,7 @@ class CarBrowser {
       ]) {
         final (:songs, :playlist) = await _named(words);
         if (songs.isEmpty) continue;
-        await _playback.playSongs(songs, playlist: playlist);
+        await _playback.playSongs(songs, shuffle: false, playlist: playlist);
         played = true;
         return;
       }
