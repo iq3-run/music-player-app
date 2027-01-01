@@ -78,8 +78,8 @@ class Song {
       ? 'album-$albumId'
       : 'song-${Uri.parse(uri).pathSegments.lastOrNull}';
 
-  /// Where other apps, such as Android Auto, find the cover picture. There is
-  /// nothing behind it if the song has none.
+  /// Where other apps, such as Android Auto, find the cover picture, if they
+  /// may. There is nothing behind it if the song has none.
   Uri get sharedArtwork =>
       Uri.parse('content://com.iq3run.song_audio.artwork/$artworkKey');
 

@@ -34,6 +34,7 @@ class Settings {
     this.target = LoudnessTarget.standard,
     this.order = SongOrder.title,
     this.crossfade = Duration.zero,
+    this.androidAuto = false,
     this.equalizerPresets = const [],
   });
 
@@ -47,6 +48,7 @@ class Settings {
     target: LoudnessTarget.values.byName(json['target'] as String),
     order: SongOrder.values.byName(json['order'] as String),
     crossfade: Duration(seconds: json['crossfadeSeconds'] as int? ?? 0),
+    androidAuto: json['androidAuto'] as bool? ?? false,
     equalizerPresets: [
       for (final p in json['equalizerPresets'] as List? ?? const [])
         if (p case {'name': final String name, 'gains': final List<dynamic> g})
@@ -62,6 +64,10 @@ class Settings {
   /// For how long songs overlap; zero if they don't.
   final Duration crossfade;
 
+  /// Whether the car may list the music. Every app on the device can then read
+  /// the lists, so this is for the user to decide.
+  final bool androidAuto;
+
   /// Made by the user.
   final List<EqualizerPreset> equalizerPresets;
 
@@ -71,6 +77,7 @@ class Settings {
     'target': target.name,
     'order': order.name,
     'crossfadeSeconds': crossfade.inSeconds,
+    'androidAuto': androidAuto,
     'equalizerPresets': [
       for (final p in equalizerPresets) {'name': p.name, 'gains': p.gains},
     ],
@@ -82,6 +89,7 @@ class Settings {
     LoudnessTarget? target,
     SongOrder? order,
     Duration? crossfade,
+    bool? androidAuto,
     List<EqualizerPreset>? equalizerPresets,
   }) => Settings(
     levelVolume: levelVolume ?? this.levelVolume,
@@ -89,6 +97,7 @@ class Settings {
     target: target ?? this.target,
     order: order ?? this.order,
     crossfade: crossfade ?? this.crossfade,
+    androidAuto: androidAuto ?? this.androidAuto,
     equalizerPresets: equalizerPresets ?? this.equalizerPresets,
   );
 }

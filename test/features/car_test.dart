@@ -11,6 +11,7 @@ import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
+import 'package:music_player/features/settings/settings_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
 import '../fakes.dart';
@@ -24,7 +25,7 @@ final List<Song> _songs = [
 
 /// Started by the car: no screen has read the music yet.
 class _Car {
-  new({List<Song>? songs, MemoryDocumentStore? store})
+  new({List<Song>? songs, MemoryDocumentStore? store, bool allowed = true})
     : device = FakeDevice(songs ?? _songs),
       store = store ?? MemoryDocumentStore() {
     container = ProviderContainer.test(
@@ -34,6 +35,9 @@ class _Car {
         player: player,
         store: this.store,
       ),
+    );
+    this.store.documents['settings.json'] = jsonEncode(
+      Settings(androidAuto: allowed).toJson(),
     );
     handler = MusicAudioHandler(container);
   }
@@ -291,6 +295,48 @@ void main() {
     }
     await car.handler.playFromMediaId(jsonEncode(['songs', null, 'play', '/']));
     expect(car.state.song, isNull);
+  });
+
+  test('設定がオフの間は何も渡さず、オンにするとすぐ使える', () async {
+    final car = _Car(allowed: false);
+    final songs = jsonEncode(['songs', null]);
+    final song = jsonEncode(['songs', null, 'play', _songs[0].path]);
+    final root = await car.open();
+    expect(_titles(root), ['スマートフォンの音楽帖の設定で、Android Autoをオンにしてください']);
+    for (final id in [root.single.id, songs]) {
+      expect(await car.handler.getChildren(id), isEmpty);
+    }
+    expect(await car.handler.search('青井'), isEmpty);
+    await car.handler.playFromMediaId(song);
+    await car.handler.playFromSearch('青井');
+    expect(car.state.song, isNull);
+    expect(car.device.artworkShared, isFalse);
+
+    var changes = 0;
+    car.handler
+        .subscribeToChildren(AudioService.browsableRootId)
+        .listen((_) => changes++);
+    final settings = car.container.read(settingsProvider.notifier);
+    await settings.edit((s) => s.copyWith(androidAuto: true));
+    await car.settle();
+    expect(changes, 1);
+    expect(car.device.artworkShared, isTrue);
+    expect(await car.open(), hasLength(4));
+    await car.handler.playFromMediaId(song);
+    expect(car.player.title, _songs[0].title);
+
+    await settings.edit((s) => s.copyWith(androidAuto: false));
+    await car.settle();
+    expect(car.device.artworkShared, isFalse);
+    expect(await car.handler.getChildren(songs), isEmpty);
+    expect(car.state.playing, isTrue, reason: '再生中の曲は止めない');
+  });
+
+  test('以前の版の設定は、オフとして読む', () {
+    final json = const Settings(androidAuto: true).toJson();
+    expect(Settings.fromJson(json).androidAuto, isTrue);
+    json.remove('androidAuto');
+    expect(Settings.fromJson(json).androidAuto, isFalse);
   });
 
   test('曲を読む許可がないときは、空の一覧を出す', () async {

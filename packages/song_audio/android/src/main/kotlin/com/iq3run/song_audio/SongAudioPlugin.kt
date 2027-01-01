@@ -3,6 +3,7 @@ package com.iq3run.song_audio
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -72,6 +73,10 @@ class SongAudioPlugin :
                 val key = call.argument<String>("key")!!
                 reader.answer(result) { artwork.file(uri, key) }
             }
+            "shareArtwork" -> {
+                shareArtwork(call.arguments as Boolean)
+                result.success(null)
+            }
             "lyrics" -> {
                 val uri = call.uri()
                 val path = call.argument<String>("path")!!
@@ -107,6 +112,17 @@ class SongAudioPlugin :
             }
         }
     }
+
+    private fun shareArtwork(allowed: Boolean) =
+        context.packageManager.setComponentEnabledSetting(
+            ComponentName(context, ArtworkProvider::class.java),
+            if (allowed) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            },
+            PackageManager.DONT_KILL_APP,
+        )
 
     private fun hasPermission() =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED

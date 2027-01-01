@@ -15,6 +15,10 @@ abstract interface class DeviceMusic {
   /// Null if the song has no cover picture.
   Future<Uri?> artwork(Song song);
 
+  /// Whether other apps may read the covers at [Song.sharedArtwork]. Android
+  /// remembers it; at first they may not.
+  Future<void> shareArtwork({required bool allowed});
+
   /// From the .lrc file next to the song, or else from its tags. Null if there
   /// are none. `Lyrics.parse` makes sense of the text.
   Future<String?> lyrics(Song song);
@@ -60,6 +64,10 @@ class AndroidDeviceMusic implements DeviceMusic {
     });
     return path == null ? null : Uri.file(path);
   }
+
+  @override
+  Future<void> shareArtwork({required bool allowed}) =>
+      _channel.invokeMethod('shareArtwork', allowed);
 
   @override
   Future<String?> lyrics(Song song) => _channel.invokeMethod<String>('lyrics', {

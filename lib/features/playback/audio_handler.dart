@@ -13,6 +13,7 @@ import 'package:song_audio/song_audio.dart';
 /// car.
 class MusicAudioHandler extends BaseAudioHandler {
   new(this._container) {
+    _car.start();
     _container.listen(playbackProvider, (before, now) {
       if (before?.song != now.song) unawaited(_publishSong(now.song));
       _publishState(now);

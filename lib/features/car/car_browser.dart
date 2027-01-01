@@ -11,6 +11,7 @@ import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playlists/auto_playlists.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
+import 'package:music_player/features/settings/settings_controller.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:song_audio/song_audio.dart';
 
@@ -21,6 +22,11 @@ const longestCarList = 200;
 
 const _page = 'android.media.browse.extra.PAGE';
 const _pageSize = 'android.media.browse.extra.PAGE_SIZE';
+
+/// Null until the settings are read.
+final _allowedProvider = Provider<bool?>(
+  (ref) => ref.watch(settingsProvider.select((s) => s.value?.androidAuto)),
+);
 
 /// Songs to choose from or to play, and the ID of the playlist if they are one.
 typedef _Found = ({List<Song> songs, String? playlist});
@@ -33,11 +39,26 @@ typedef _Found = ({List<Song> songs, String? playlist});
 /// - `[kind, argument, 'play', path]` for a song in that list, or without the
 ///   path for the whole list in random order
 ///
-/// Nothing here throws, because audio_service can't pass errors on.
+/// Nothing here throws, because audio_service can't pass errors on. Any app on
+/// the device can ask, so there are no answers unless the user allows it.
 class CarBrowser {
   new(this._container);
 
   final ProviderContainer _container;
+
+  /// Keeps the covers open to the car for as long as the user allows it.
+  void start() => _container.listen(_allowedProvider, (_, allowed) {
+    if (allowed == null) return;
+    unawaited(
+      _container
+          .read(deviceMusicProvider)
+          .shareArtwork(allowed: allowed)
+          .catchError((Object e) => debugPrint('Sharing covers failed: $e')),
+    );
+  }, fireImmediately: true);
+
+  Future<bool> get _isAllowed async =>
+      (await _container.read(settingsProvider.future)).androidAuto;
 
   PlaybackController get _playback =>
       _container.read(playbackProvider.notifier);
@@ -48,6 +69,13 @@ class CarBrowser {
     String id, [
     Map<String, dynamic>? options,
   ]) => _orEmpty(() async {
+    if (!await _isAllowed) {
+      // Otherwise it would look as if there were no music.
+      return [
+        if (id == AudioService.browsableRootId)
+          _list(['off', null], 'スマートフォンの音楽帖の設定で、Android Autoをオンにしてください'),
+      ];
+    }
     final items = await _children(id);
     final page = options?[_page];
     final size = options?[_pageSize];
@@ -65,6 +93,7 @@ class CarBrowser {
   ValueStream<Map<String, dynamic>> changes(String id) {
     if (_changes.isEmpty) {
       _container
+        ..listen(_allowedProvider, (_, _) => _report(tabs: true))
         ..listen(libraryProvider, (_, _) => _report())
         ..listen(playlistsProvider, (_, _) => _report())
         ..listen(playHistoryProvider, (_, _) => _report(onlyHistory: true));
@@ -72,10 +101,10 @@ class CarBrowser {
     return _changes[id] ??= BehaviorSubject();
   }
 
-  void _report({bool onlyHistory = false}) {
+  void _report({bool onlyHistory = false, bool tabs = false}) {
     for (final MapEntry(key: id, value: changes) in _changes.entries) {
-      // The tabs stay, and asking for them reads the device again.
-      if (id == AudioService.browsableRootId) continue;
+      // Asking for the tabs reads the device again, which may end up here.
+      if (id == AudioService.browsableRootId && !tabs) continue;
       final showsHistory = switch (_decoded(id)) {
         ['recent' || 'most' || 'playlists', ...] => true,
         _ => false,
@@ -195,6 +224,7 @@ class CarBrowser {
 
   /// Plays what was chosen from a list, and then the rest of that list.
   Future<void> play(String id) => _guarded(() async {
+    if (!await _isAllowed) return;
     if (_decoded(id) case [
       final String kind,
       final arg,
@@ -215,6 +245,7 @@ class CarBrowser {
   });
 
   Future<List<MediaItem>> search(String query) => _orEmpty(() async {
+    if (!await _isAllowed) return const [];
     final library = await _library;
     final name = plainText(query.trim());
     if (name.isEmpty) return const [];
@@ -232,6 +263,7 @@ class CarBrowser {
   Future<bool> playSpoken(String query, [Map<String, dynamic>? extras]) async {
     var played = false;
     await _guarded(() async {
+      if (!await _isAllowed) return;
       await _playback.restored;
       if (query.trim().isEmpty) {
         // "Play some music"

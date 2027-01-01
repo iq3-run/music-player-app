@@ -67,6 +67,12 @@ class FakeDevice implements DeviceMusic {
   @override
   Future<Uri?> artwork(Song song) async => null;
 
+  bool artworkShared = false;
+
+  @override
+  Future<void> shareArtwork({required bool allowed}) async =>
+      artworkShared = allowed;
+
   @override
   Future<String?> lyrics(Song song) async => songLyrics[song.title];
 
