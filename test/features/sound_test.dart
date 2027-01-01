@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
+import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:music_player/features/sound/sound.dart';
 import 'package:music_player/features/sound/sound_controller.dart';
@@ -143,6 +144,50 @@ void main() {
     // Setting it again replaces the old one.
     await put(AlbumTarget([for (final s in moved) s.path]), 1.1);
     expect(container.read(soundProvider).value!.albums, hasLength(1));
+  });
+
+  test('設定の値が同じでも、どの対象の設定かは切り替わる', () async {
+    const other = 'other';
+    await container
+        .read(playlistsProvider.notifier)
+        .put(Playlist(id: other, name: '歩く', paths: [_a.path]));
+    SoundTarget current() => container.read(playbackProvider).soundTarget;
+
+    await put(PlaylistTarget(list), 1.5);
+    await put(const PlaylistTarget(other), 1.5);
+    await playback().playSongs([_a], playlist: list);
+    expect(current(), PlaylistTarget(list));
+    await playback().playSongs([_a], playlist: other);
+    expect(current(), const PlaylistTarget(other));
+
+    await put(SongTarget(_a.path), 1.5);
+    await put(SongTarget(_x.path), 1.5);
+    await playback().playSongs([_a]);
+    expect(current(), SongTarget(_a.path));
+    await playback().playSongs([_x]);
+    expect(current(), SongTarget(_x.path));
+  });
+
+  test('別の曲につないでも、その曲とアルバムがもともと持つ設定を残す', () {
+    const slow = Sound(speed: 0.5);
+    const fast = Sound(speed: 2);
+    final to = song('X', folder: '/new');
+    for (final movedFirst in [true, false]) {
+      final songs = {_a.path: slow, to.path: fast};
+      final albums = <AlbumSound>[
+        (paths: {_a.path, _b.path}, sound: slow),
+        (paths: {to.path}, sound: fast),
+      ];
+      final profiles = SoundProfiles(
+        songs: movedFirst
+            ? songs
+            : Map.fromEntries(songs.entries.toList().reversed),
+        albums: movedFirst ? albums : albums.reversed.toList(),
+      ).relinked([(from: _a, to: to)]);
+      expect(profiles.songs, {to.path: fast});
+      expect(profiles.of(AlbumTarget([to.path])), fast);
+      expect(profiles.of(AlbumTarget([_b.path])), slow);
+    }
   });
 
   test('以前の版で決めた速度とピッチを、全体の設定として引き継ぐ', () async {

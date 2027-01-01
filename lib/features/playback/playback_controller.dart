@@ -521,8 +521,7 @@ class PlaybackController extends Notifier<PlaybackState> {
         playlists: ref.read(playlistsProvider).value,
       ),
     );
-    if (sound != state.sound ||
-        target.runtimeType != state.soundTarget.runtimeType) {
+    if (sound != state.sound || target != state.soundTarget) {
       state = state.copyWith(sound: sound, soundTarget: target);
     }
     final before = _sound;

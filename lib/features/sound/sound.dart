@@ -42,17 +42,36 @@ sealed class SoundTarget {
 class SongTarget extends SoundTarget {
   const new(this.path) : super('この曲');
   final String path;
+
+  @override
+  bool operator ==(Object other) => other is SongTarget && other.path == path;
+
+  @override
+  int get hashCode => path.hashCode;
 }
 
 class PlaylistTarget extends SoundTarget {
   const new(this.id) : super('プレイリスト');
   final String id;
+
+  @override
+  bool operator ==(Object other) => other is PlaylistTarget && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 /// Known by its songs: Android's own IDs for albums don't last.
 class AlbumTarget extends SoundTarget {
   const new(this.paths) : super('アルバム');
   final List<String> paths;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AlbumTarget && listEquals(other.paths, paths);
+
+  @override
+  int get hashCode => Object.hashAll(paths);
 }
 
 class GeneralTarget extends SoundTarget {
@@ -149,16 +168,33 @@ class SoundProfiles {
     GeneralTarget() => _copy(general: sound ?? const Sound()),
   };
 
+  /// The user can link a song to one that was there all along. What is set
+  /// for that one, or for its album, stays.
   SoundProfiles relinked(List<Move> moves) {
     final to = {for (final m in moves) m.from.path: m.to.path};
+    final relinked = {
+      for (final e in songs.entries)
+        if (!to.containsKey(e.key)) e.key: e.value,
+    };
+    for (final MapEntry(key: path, value: sound) in songs.entries) {
+      if (to[path] case final path?) relinked.putIfAbsent(path, () => sound);
+    }
+    final taken = {
+      for (final a in albums) ...a.paths.where((p) => !to.containsKey(p)),
+    };
     return _copy(
-      songs: {
-        for (final MapEntry(key: path, value: sound) in songs.entries)
-          to[path] ?? path: sound,
-      },
+      songs: relinked,
       albums: [
         for (final a in albums)
-          (paths: {for (final p in a.paths) to[p] ?? p}, sound: a.sound),
+          if ({
+                for (final p in a.paths)
+                  if (to[p] case final path?) ...[
+                    if (taken.add(path)) path,
+                  ] else
+                    p,
+              }
+              case final paths when paths.isNotEmpty)
+            (paths: paths, sound: a.sound),
       ],
     );
   }
