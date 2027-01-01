@@ -360,6 +360,52 @@ void main() {
     });
   });
 
+  group('曲を重ねる', () {
+    const length = Duration(seconds: 6);
+    final album = [
+      song('A', album: '春', albumId: 1, track: 1),
+      song('B', album: '春', albumId: 1, track: 2),
+    ];
+    final other = song('X');
+
+    Future<(_Setup, PlaybackController)> start() async {
+      final s = _Setup(songs: [...album, other]);
+      final playback = await s.start();
+      expect(s.player.crossfade, Duration.zero, reason: '最初は重ねない');
+      await s.container
+          .read(settingsProvider.notifier)
+          .edit((x) => x.copyWith(crossfade: length));
+      return (s, playback);
+    }
+
+    test('アルバムの続きの曲には重ねず、別の曲には重ねる', () async {
+      final (s, playback) = await start();
+      await playback.playSongs([...album, other]);
+      expect(s.player.crossfade, Duration.zero);
+      s.player.finish();
+      expect(s.player.crossfade, length);
+      await playback.jumpTo(0);
+      await playback.enqueue([other], next: true);
+      expect(s.player.crossfade, length);
+    });
+
+    test('曲の終わりで止めるときは重ねない', () async {
+      final (s, playback) = await start();
+      await playback.playSongs([other, ...album]);
+      playback.sleepAfterSong();
+      expect(s.player.crossfade, Duration.zero);
+      playback.cancelSleep();
+      expect(s.player.crossfade, length);
+    });
+
+    test('以前の版の設定は、重ねないものとして読む', () {
+      final json = const Settings(crossfade: length).toJson();
+      expect(Settings.fromJson(json).crossfade, length);
+      json.remove('crossfadeSeconds');
+      expect(Settings.fromJson(json).crossfade, Duration.zero);
+    });
+  });
+
   test('30秒以上聴いた曲を1回と数える', () async {
     final s = _Setup();
     final playback = await s.start();

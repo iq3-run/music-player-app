@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:song_audio/src/crossfade_player.dart';
 import 'package:song_audio/src/equalizer_curve.dart';
 import 'package:song_audio/src/latest_only.dart';
 
@@ -14,7 +15,7 @@ enum PlayerRepeat { off, all, one }
 
 /// Plays a list of songs without gaps between them. For a single song, pass a
 /// list of one.
-abstract interface class SongPlayer {
+abstract interface class SongDeck {
   /// Replaces everything, and stays paused or playing as it was. Returns the
   /// length of the current song if the file tells.
   Future<Duration?> load(
@@ -63,7 +64,29 @@ abstract interface class SongPlayer {
   Future<void> dispose();
 }
 
-class JustAudioSongPlayer implements SongPlayer {
+/// A deck that can also be turned down for a while, and be put to rest.
+abstract interface class FadingDeck implements SongDeck {
+  /// From 0, silent, to 1. Comes on top of the gain.
+  Future<void> setFade(double level);
+
+  /// Of the current song, as far as the file tells.
+  Duration? get duration;
+
+  /// Like a pause, but for longer: lets go of the file and the decoder.
+  Future<void> stop();
+}
+
+abstract interface class SongPlayer implements SongDeck {
+  /// For how long songs overlap. Takes effect at the end of the current one;
+  /// short songs overlap less.
+  void setCrossfade(Duration length);
+}
+
+class JustAudioSongPlayer extends CrossfadePlayer {
+  new() : super(JustAudioDeck.new);
+}
+
+class JustAudioDeck implements FadingDeck {
   new() {
     // At the end, just_audio still counts as playing, and would start to
     // sound again on the next seek.
@@ -81,6 +104,8 @@ class JustAudioSongPlayer implements SongPlayer {
   );
 
   late final StreamSubscription<void> _stopAtEnd;
+  double _volume = 1;
+  double _fade = 1;
 
   static AudioSource _source(PlayerItem item) =>
       AudioSource.uri(item.uri, tag: item.id);
@@ -159,7 +184,8 @@ class JustAudioSongPlayer implements SongPlayer {
 
   @override
   Future<void> setGain(double db) async {
-    await _player.setVolume(db < 0 ? pow(10, db / 20).toDouble() : 1);
+    _volume = db < 0 ? pow(10, db / 20).toDouble() : 1;
+    await _player.setVolume(_volume * _fade);
     try {
       await _booster.setTargetGain(max(0, db));
       await _booster.setEnabled(db > 0);
@@ -168,6 +194,18 @@ class JustAudioSongPlayer implements SongPlayer {
       debugPrint('Raising the volume failed: $e');
     }
   }
+
+  @override
+  Future<void> setFade(double level) {
+    _fade = level;
+    return _player.setVolume(_volume * _fade);
+  }
+
+  @override
+  Future<void> stop() => _player.stop();
+
+  @override
+  Duration? get duration => _player.duration;
 
   @override
   Future<void> setEqualizer(Map<double, double>? curve) async =>

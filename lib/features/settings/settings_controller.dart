@@ -33,6 +33,7 @@ class Settings {
     this.levelingUnit = LevelingUnit.auto,
     this.target = LoudnessTarget.standard,
     this.order = SongOrder.title,
+    this.crossfade = Duration.zero,
     this.equalizerPresets = const [],
   });
 
@@ -45,6 +46,7 @@ class Settings {
     },
     target: LoudnessTarget.values.byName(json['target'] as String),
     order: SongOrder.values.byName(json['order'] as String),
+    crossfade: Duration(seconds: json['crossfadeSeconds'] as int? ?? 0),
     equalizerPresets: [
       for (final p in json['equalizerPresets'] as List? ?? const [])
         if (p case {'name': final String name, 'gains': final List<dynamic> g})
@@ -57,6 +59,9 @@ class Settings {
   final LoudnessTarget target;
   final SongOrder order;
 
+  /// For how long songs overlap; zero if they don't.
+  final Duration crossfade;
+
   /// Made by the user.
   final List<EqualizerPreset> equalizerPresets;
 
@@ -65,6 +70,7 @@ class Settings {
     'levelingUnit': levelingUnit.name,
     'target': target.name,
     'order': order.name,
+    'crossfadeSeconds': crossfade.inSeconds,
     'equalizerPresets': [
       for (final p in equalizerPresets) {'name': p.name, 'gains': p.gains},
     ],
@@ -75,12 +81,14 @@ class Settings {
     LevelingUnit? levelingUnit,
     LoudnessTarget? target,
     SongOrder? order,
+    Duration? crossfade,
     List<EqualizerPreset>? equalizerPresets,
   }) => Settings(
     levelVolume: levelVolume ?? this.levelVolume,
     levelingUnit: levelingUnit ?? this.levelingUnit,
     target: target ?? this.target,
     order: order ?? this.order,
+    crossfade: crossfade ?? this.crossfade,
     equalizerPresets: equalizerPresets ?? this.equalizerPresets,
   );
 }

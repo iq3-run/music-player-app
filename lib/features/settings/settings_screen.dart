@@ -6,6 +6,9 @@ import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/loudness/loudness_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
 
+/// In seconds.
+const _crossfades = [0, 3, 6, 10];
+
 class SettingsScreen extends ConsumerWidget {
   const new({super.key});
 
@@ -68,6 +71,29 @@ class SettingsScreen extends ConsumerWidget {
               ),
               const _MeasuringStatus(),
             ],
+            const SectionTitle('曲のつなぎ'),
+            const ListTile(
+              title: Text('曲を重ねる（クロスフェード）'),
+              subtitle: Text('曲の終わりと、次の曲の始まりを重ねます。アルバムを順番に聴いているときは重ねません。'),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final seconds in _crossfades)
+                    ButtonSegment(
+                      value: seconds,
+                      label: Text(seconds == 0 ? 'なし' : '$seconds秒'),
+                    ),
+                ],
+                selected: {settings.crossfade.inSeconds},
+                onSelectionChanged: (chosen) => edit(
+                  (s) =>
+                      s.copyWith(crossfade: Duration(seconds: chosen.single)),
+                ),
+              ),
+            ),
             const SectionTitle('曲'),
             ListTile(
               title: const Text('端末の曲を読み込み直す'),
