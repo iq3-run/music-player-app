@@ -67,7 +67,7 @@ class Library {
 
   /// Tags differ in case from one shop to the next.
   late final List<SongGroup> genres = _groups(
-    (s) => s.genre == null ? null : _plain(s.genre!),
+    (s) => s.genre == null ? null : plainText(s.genre!),
     name: (s) => s.genre!,
     subtitle: (songs) => '${songs.length}曲',
     inside: (s) => [s.artist ?? '\uffff', s.album ?? '', s.track ?? 0, s.title],
@@ -86,6 +86,9 @@ class Library {
     inside: (s) => [_numbersPadded(s.path)],
   );
 
+  /// Those of [paths] that are on the device.
+  List<Song> at(Iterable<String> paths) => [for (final p in paths) ?byPath[p]];
+
   List<Song> ordered(SongOrder order) => switch (order) {
     .title => songs,
     .artist => _sorted(songs, (s) => [s.artist ?? '\uffff', s.title]),
@@ -100,12 +103,12 @@ class Library {
 
   /// Songs whose title, artist or album contains every word of [query].
   List<Song> search(String query) {
-    final words = _plain(query).split(RegExp(r'\s+'))
+    final words = plainText(query).split(RegExp(r'\s+'))
       ..removeWhere((w) => w.isEmpty);
     if (words.isEmpty) return const [];
     return [
       for (final s in songs)
-        if (_plain('${s.title}\n${s.artist ?? ''}\n${s.album ?? ''}')
+        if (plainText('${s.title}\n${s.artist ?? ''}\n${s.album ?? ''}')
             case final text when words.every(text.contains))
           s,
     ];
@@ -124,8 +127,8 @@ class Library {
     }
     final byName = groups.entries.toList()
       ..sort((a, b) {
-        final order = _plain(name(a.value.first))
-            .compareTo(_plain(name(b.value.first)));
+        final order = plainText(name(a.value.first))
+            .compareTo(plainText(name(b.value.first)));
         return order != 0 ? order : a.key.compareTo(b.key);
       });
     return [
@@ -164,7 +167,7 @@ List<String> _readable(String path) {
 
 /// Puts "2" before "10".
 String _numbersPadded(String text) =>
-    _plain(text)
+    plainText(text)
         .replaceAllMapped(RegExp(r'\d+'), (m) => m[0]!.padLeft(12, '0'));
 
 List<Song> _sorted(
@@ -176,7 +179,7 @@ List<Song> _sorted(
       (
         [
           for (final k in key(s))
-            if (k is String) _plain(k) else k,
+            if (k is String) plainText(k) else k,
         ],
         s,
       ),
@@ -197,7 +200,7 @@ List<Song> _sorted(
 
 /// Ignores what people don't type the same way: case, full-width letters, and
 /// hiragana against katakana.
-String _plain(String text) => String.fromCharCodes([
+String plainText(String text) => String.fromCharCodes([
   for (final c in text.toLowerCase().runes)
     if (c == 0x3000)
       0x20

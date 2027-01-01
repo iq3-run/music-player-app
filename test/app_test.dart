@@ -584,6 +584,16 @@ void main() {
     expect(find.text('アルバムごと'), findsNothing);
   });
 
+  testWidgets('Android Autoを使うかどうかを選べる', (tester) async {
+    final app = await _open(tester);
+    await tester.tapAndWait(find.byTooltip('設定'));
+    await tester.scrollUntilVisible(find.text('Android Autoで使う'), 100);
+    await tester.pumpAndSettle();
+    await tester.tapAndWait(find.text('Android Autoで使う'));
+    final saved = jsonDecode(app.store.documents['settings.json']!) as Map;
+    expect(saved['androidAuto'], isTrue);
+  });
+
   testWidgets('曲を重ねる長さを選べる', (tester) async {
     final app = await _open(tester);
     await tester.tapAndWait(find.text('朝'));

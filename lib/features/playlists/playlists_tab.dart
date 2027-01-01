@@ -9,6 +9,7 @@ import 'package:music_player/features/library/artwork.dart';
 import 'package:music_player/features/library/library.dart';
 import 'package:music_player/features/library/song_list_screen.dart';
 import 'package:music_player/features/playback/play_history.dart';
+import 'package:music_player/features/playlists/auto_playlists.dart';
 import 'package:music_player/features/playlists/m3u.dart';
 import 'package:music_player/features/playlists/playlist_files.dart';
 import 'package:music_player/features/playlists/playlist_screen.dart';
@@ -16,16 +17,10 @@ import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:music_player/features/record/record_screen.dart';
 import 'package:song_audio/song_audio.dart';
 
-const _autoLength = 100;
-
 class PlaylistsTab extends ConsumerWidget {
   const new(this.library, {super.key});
 
   final Library library;
-
-  List<Song> _songs(Iterable<String> paths) => [
-    for (final path in paths) ?library.byPath[path],
-  ];
 
   Future<void> _create(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -78,28 +73,32 @@ class PlaylistsTab extends ConsumerWidget {
     return AsyncBody(
       value: ref.watch(playlistsProvider),
       builder: (playlists) {
-        final favorites = _songs(playlists.favorites);
-        final recent = _songs(history.recent).take(_autoLength).toList();
-        final most = _songs(history.mostPlayed).take(_autoLength).toList();
-        final added = library
-            .ordered(SongOrder.added)
-            .take(_autoLength)
-            .toList();
+        List<Song> songsOf(AutoPlaylist auto) => auto.songs(
+          library,
+          favorites: playlists.favorites,
+          history: history,
+        );
+        final favorites = songsOf(.favorites);
+        final most = songsOf(.most);
         void open(Widget screen) =>
             Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => screen));
-        Widget auto(IconData icon, String title, List<Song> songs) => ListTile(
-          leading: Icon(icon),
-          title: Text(title),
-          subtitle: Text('${songs.length}曲'),
-          onTap: () => open(SongListScreen(title: title, songs: songs)),
-        );
+        Widget auto(IconData icon, AutoPlaylist auto) {
+          final songs = songsOf(auto);
+          return ListTile(
+            leading: Icon(icon),
+            title: Text(auto.label),
+            subtitle: Text('${songs.length}曲'),
+            onTap: () => open(SongListScreen(title: auto.label, songs: songs)),
+          );
+        }
+
         final seeds = favorites.isEmpty ? most.take(20).toList() : favorites;
 
         return ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            auto(Icons.favorite_outline, 'お気に入り', favorites),
+            auto(Icons.favorite_outline, .favorites),
             ListTile(
               leading: const Icon(Icons.auto_awesome_outlined),
               title: const Text('おすすめ'),
@@ -110,15 +109,15 @@ class PlaylistsTab extends ConsumerWidget {
               ),
               onTap: () => open(SimilarScreen(title: 'おすすめ', seeds: seeds)),
             ),
-            auto(Icons.trending_up, 'よく聴く曲', most),
-            auto(Icons.history, '最近聴いた曲', recent),
+            auto(Icons.trending_up, .most),
+            auto(Icons.history, .recent),
             ListTile(
               leading: const Icon(Icons.bar_chart),
               title: const Text('再生の記録'),
               subtitle: const Text('月や年ごとの回数と、よく聴いた曲'),
               onTap: () => open(const RecordScreen()),
             ),
-            auto(Icons.fiber_new_outlined, '最近追加した曲', added),
+            auto(Icons.fiber_new_outlined, .added),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 4, 4),
               child: Row(
@@ -149,7 +148,7 @@ class PlaylistsTab extends ConsumerWidget {
               ),
             for (final p in playlists.all)
               ListTile(
-                leading: Artwork(_songs(p.paths).firstOrNull, size: 48),
+                leading: Artwork(library.at(p.paths).firstOrNull, size: 48),
                 title: Text(
                   p.name,
                   maxLines: 1,

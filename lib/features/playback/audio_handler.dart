@@ -3,13 +3,17 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart' hide PlaybackState;
 import 'package:audio_service/audio_service.dart' as service;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:music_player/features/car/car_browser.dart';
 import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
+import 'package:rxdart/rxdart.dart';
 import 'package:song_audio/song_audio.dart';
 
-/// Connects playback to the notification, the lock screen and Bluetooth.
+/// Connects playback to the notification, the lock screen, Bluetooth and the
+/// car.
 class MusicAudioHandler extends BaseAudioHandler {
   new(this._container) {
+    _car.start();
     _container.listen(playbackProvider, (before, now) {
       if (before?.song != now.song) unawaited(_publishSong(now.song));
       _publishState(now);
@@ -26,6 +30,7 @@ class MusicAudioHandler extends BaseAudioHandler {
   }
 
   final ProviderContainer _container;
+  late final _car = CarBrowser(_container);
 
   PlaybackController get _playback =>
       _container.read(playbackProvider.notifier);
@@ -94,4 +99,41 @@ class MusicAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> rewind() => _playback.seekBy(const Duration(seconds: -10));
+
+  @override
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) => _car.children(parentMediaId, options);
+
+  @override
+  ValueStream<Map<String, dynamic>> subscribeToChildren(String parentMediaId) =>
+      _car.changes(parentMediaId);
+
+  @override
+  Future<List<MediaItem>> search(
+    String query, [
+    Map<String, dynamic>? extras,
+  ]) => _car.search(query);
+
+  @override
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) => _car.play(mediaId);
+
+  @override
+  Future<void> playFromSearch(
+    String query, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    if (await _car.playSpoken(query, extras)) return;
+    // Shown by the car until the next report. What is playing goes on.
+    playbackState.add(
+      playbackState.value.copyWith(
+        errorCode: 1,
+        errorMessage: query.trim().isEmpty ? '曲がありません' : '「$query」は見つかりませんでした',
+      ),
+    );
+  }
 }

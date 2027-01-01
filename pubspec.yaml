@@ -17,6 +17,7 @@ dependencies:
   material_ui: ^1.14.0
   music_widgets:
     path: packages/music_widgets
+  rxdart: ^0.28.0
   song_audio:
     path: packages/song_audio
 

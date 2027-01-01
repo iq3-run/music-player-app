@@ -94,6 +94,16 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
             ),
+            const SectionTitle('車'),
+            SwitchListTile(
+              title: const Text('Android Autoで使う'),
+              subtitle: const Text(
+                '車の画面から曲を選べるようにします。オンの間は、この端末のほかのアプリも、'
+                '曲名やプレイリストの名前、ジャケットなどを読めるようになります。',
+              ),
+              value: settings.androidAuto,
+              onChanged: (on) => edit((s) => s.copyWith(androidAuto: on)),
+            ),
             const SectionTitle('曲'),
             ListTile(
               title: const Text('端末の曲を読み込み直す'),
