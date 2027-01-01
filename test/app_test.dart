@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:music_player/app.dart';
+import 'package:music_player/features/lyrics/lyrics_view.dart';
 import 'package:music_player/features/playback/gesture_artwork.dart';
 import 'package:song_audio/song_audio.dart';
 
@@ -271,6 +272,79 @@ void main() {
     expect(find.text('1.05倍'), findsOneWidget);
   });
 
+  group('歌詞', () {
+    final timed = [
+      for (var i = 0; i < 40; i++) '[00:${'${i + 10}'.padLeft(2, '0')}.00]$i行目',
+    ].join('\n');
+
+    Future<_App> openLyrics(WidgetTester tester, String? lyrics) async {
+      final device = FakeDevice(_library);
+      if (lyrics != null) device.songLyrics['朝'] = lyrics;
+      final app = await _open(tester, device: device);
+      await tester.openPlayer();
+      await tester.tapAndWait(find.byTooltip('歌詞を表示'));
+      return app;
+    }
+
+    Color? color(WidgetTester tester, String text) =>
+        tester.widget<Text>(find.text(text)).style?.color;
+
+    bool visible(WidgetTester tester, String text) => tester
+        .getRect(find.byType(LyricsView))
+        .contains(tester.getCenter(find.text(text)));
+
+    testWidgets('再生に合わせて進み、行を押すとそこから再生する', (tester) async {
+      final app = await openLyrics(tester, timed);
+      expect(visible(tester, '30行目'), isFalse);
+      app.player.advance(const Duration(seconds: 40));
+      await tester.pumpAndSettle();
+      expect(visible(tester, '30行目'), isTrue);
+      expect(color(tester, '30行目'), isNot(color(tester, '29行目')));
+      await tester.tapAndWait(find.byTooltip('一時停止'));
+      await tester.tapAndWait(find.text('29行目'));
+      expect(app.player.position, const Duration(seconds: 39));
+      expect(app.player.isPlaying, isTrue);
+      expect(color(tester, '29行目'), isNot(color(tester, '30行目')));
+    });
+
+    testWidgets('自分で動かしている間は、勝手に戻さない', (tester) async {
+      final app = await openLyrics(tester, timed);
+      app.player.advance(const Duration(seconds: 40));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(LyricsView), const Offset(0, 2000));
+      await tester.pumpAndSettle();
+      app.player.advance(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(visible(tester, '0行目'), isTrue);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(visible(tester, '31行目'), isTrue);
+    });
+
+    testWidgets('途中で開いても、今の行から表示する', (tester) async {
+      final app = await openLyrics(tester, timed);
+      await tester.tapAndWait(find.byTooltip('ジャケットを表示'));
+      app.player.advance(const Duration(seconds: 45));
+      await tester.tapAndWait(find.byTooltip('一時停止'));
+      await tester.tapAndWait(find.byTooltip('歌詞を表示'));
+      expect(visible(tester, '35行目'), isTrue);
+    });
+
+    testWidgets('曲が変わると、歌詞も変わる', (tester) async {
+      final app = await openLyrics(tester, timed);
+      app.device.songLyrics['昼'] = '昼の歌';
+      await tester.tapAndWait(find.byTooltip('前の曲'));
+      expect(find.text('昼の歌'), findsOneWidget);
+    });
+
+    testWidgets('見つからないときは、フォルダーを選べる', (tester) async {
+      final app = await openLyrics(tester, null);
+      app.device.lyricsInFolder = {'朝': '朝の歌'};
+      await tester.tapAndWait(find.text('フォルダーを選ぶ'));
+      expect(find.text('朝の歌'), findsOneWidget);
+    });
+  });
+
   for (final (name, size, scale) in [
     ('横向き', const Size(740, 360), 1.0),
     ('小さい画面で文字が大きい', const Size(320, 640), 1.5),
@@ -282,6 +356,8 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tapAndWait(find.byTooltip('歌詞を表示'));
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.text('再生リスト'));
       await tester.tapAndWait(find.text('再生リスト'));

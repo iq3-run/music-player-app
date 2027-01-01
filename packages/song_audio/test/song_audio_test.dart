@@ -46,6 +46,52 @@ void main() {
     });
   });
 
+  group('歌詞', () {
+    List<(int?, String)> lines(String text) => [
+      for (final l in Lyrics.parse(text).lines)
+        (l.time?.inMilliseconds, l.text),
+    ];
+
+    test('時刻の順に並べ、時刻が複数ある行は繰り返す', () {
+      expect(
+        lines(
+          '[ti:春]\r\n[00:10.50][1:05]サビ\r\n[00:02.5]<00:02.50>は<00:03.00>る\r\n'
+          '[00:08:123]\r\n',
+        ),
+        [(2500, 'はる'), (8123, ''), (10500, 'サビ'), (65000, 'サビ')],
+      );
+    });
+
+    test('同じ時刻の行と、時刻のない続きの行は、まとめる', () {
+      expect(lines('作詞 花\n[00:01.00]Hello\n[00:01.00]こんにちは\n\n続き'), [
+        (0, '作詞 花'),
+        (1000, 'Hello\nこんにちは\n続き'),
+      ]);
+    });
+
+    test('全体の時刻のずれを反映する', () {
+      expect(lines('[offset:+500]\n[00:00.20]A\n[00:02.00]B'), [
+        (0, 'A'),
+        (1500, 'B'),
+      ]);
+    });
+
+    test('時刻がなければ、そのままの文章として読む', () {
+      expect(lines('\n一番 [x2]\n\n二番\n'), [
+        (null, '一番 [x2]'),
+        (null, ''),
+        (null, '二番'),
+      ]);
+      expect(Lyrics.parse('一番').indexAt(Duration.zero), -1);
+    });
+
+    test('再生位置の行が分かる', () {
+      final lyrics = Lyrics.parse('[00:01.00]A\n[00:02.00]B');
+      int at(int ms) => lyrics.indexAt(Duration(milliseconds: ms));
+      expect([at(999), at(1000), at(1999), at(9000)], [-1, 0, 0, 1]);
+    });
+  });
+
   test('Androidからの応答を読み取る', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('song_audio');

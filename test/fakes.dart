@@ -44,6 +44,12 @@ class FakeDevice implements DeviceMusic {
   bool allowsWhenAsked = true;
   Map<String, Loudness> loudness = {};
   final List<String> measured = [];
+
+  /// By title.
+  Map<String, String> songLyrics = {};
+
+  /// Those that show up once the user has chosen a folder.
+  Map<String, String> lyricsInFolder = {};
   double currentVolume = 0.5;
 
   @override
@@ -58,6 +64,15 @@ class FakeDevice implements DeviceMusic {
 
   @override
   Future<Uri?> artwork(Song song) async => null;
+
+  @override
+  Future<String?> lyrics(Song song) async => songLyrics[song.title];
+
+  @override
+  Future<bool> chooseLyricsFolder() async {
+    songLyrics.addAll(lyricsInFolder);
+    return true;
+  }
 
   @override
   Future<Loudness> measureLoudness(Song song) async {
