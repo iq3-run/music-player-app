@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:app_kit/app_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:music_player/core/name_dialog.dart';
 import 'package:music_player/features/discover/similar_screen.dart';
 import 'package:music_player/features/library/artwork.dart';
 import 'package:music_player/features/library/library.dart';
 import 'package:music_player/features/library/song_list_screen.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playlists/m3u.dart';
-import 'package:music_player/features/playlists/name_dialog.dart';
 import 'package:music_player/features/playlists/playlist_files.dart';
 import 'package:music_player/features/playlists/playlist_screen.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
@@ -28,7 +28,7 @@ class PlaylistsTab extends ConsumerWidget {
 
   Future<void> _create(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
-    final name = await askPlaylistName(context, title: '新しいプレイリスト');
+    final name = await askName(context, title: '新しいプレイリスト');
     if (name == null) return;
     await saveWithFeedback(
       messenger,

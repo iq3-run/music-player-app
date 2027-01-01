@@ -8,6 +8,9 @@ import 'package:music_player/features/moved_songs/moved_songs_controller.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
+import 'package:music_player/features/sound/equalizer.dart';
+import 'package:music_player/features/sound/equalizer_controller.dart';
+import 'package:music_player/features/sound/profiles.dart';
 import 'package:music_player/features/sound/sound.dart';
 import 'package:music_player/features/sound/sound_controller.dart';
 import 'package:song_audio/song_audio.dart';
@@ -182,11 +185,12 @@ void main() {
     final to = song('X', folder: '/new');
     for (final movedFirst in [true, false]) {
       final songs = {_a.path: slow, to.path: fast};
-      final albums = <AlbumSound>[
-        (paths: {_a.path, _b.path}, sound: slow),
-        (paths: {to.path}, sound: fast),
+      final albums = <AlbumSetting<Sound>>[
+        (paths: {_a.path, _b.path}, value: slow),
+        (paths: {to.path}, value: fast),
       ];
       final profiles = SoundProfiles(
+        general: const Sound(),
         songs: movedFirst
             ? songs
             : Map.fromEntries(songs.entries.toList().reversed),
@@ -220,6 +224,71 @@ void main() {
     await expectLater(put(const GeneralTarget(), 2), throwsException);
     await settle();
     expect(player.speed, 1);
+  });
+
+  group('イコライザー', () {
+    const bass = Equalizer(on: true, gains: [6, 3, 0, 0, -4]);
+
+    Future<void> equalize(SoundTarget target, Equalizer? value) async {
+      await container.read(equalizerProvider.notifier).put(target, value);
+      await settle();
+    }
+
+    test('強めた分だけ音量を下げ、オフにすれば元に戻す', () async {
+      await playback().playSongs([_a]);
+      final before = player.gain;
+      await equalize(const GeneralTarget(), bass);
+      expect(player.curve, {60: 6, 230: 3, 910: 0, 3600: 0, 14000: -4});
+      expect(player.gain, before - 6);
+      await equalize(const GeneralTarget(), bass.copyWith(on: false));
+      expect(player.curve, isNull);
+      expect(player.gain, before);
+    });
+
+    test('速度とは別に、曲やプレイリストの設定を選ぶ', () async {
+      await put(SongTarget(_a.path), 1.5);
+      await equalize(const GeneralTarget(), bass);
+      await equalize(
+        PlaylistTarget(list),
+        const Equalizer(on: true, gains: [0, 0, 0, 0, 2]),
+      );
+      await playback().playSongs([_a, _x], playlist: list);
+      await settle();
+      expect(player.speed, 1.5);
+      expect(player.curve![14000], 2);
+      expect(player.gain, -2);
+      // The song keeps its speed, but follows the equalizer for everything.
+      await playback().playSongs([_a]);
+      await settle();
+      expect(player.speed, 1.5);
+      expect(player.curve![60], 6);
+    });
+
+    test('開き直しても、曲を移しても残る', () async {
+      await equalize(SongTarget(_b.path), bass);
+      device.songs = [_a, _x, _onAlbum('B', 2, folder: '/new')];
+      await container.read(libraryProvider.notifier).refresh();
+      await open();
+      await playback().playSongs([device.songs.last]);
+      await settle();
+      expect(player.curve![60], 6);
+      expect(
+        await container
+            .read(missingSongsProvider.notifier)
+            .hasRecords(device.songs.last),
+        isTrue,
+      );
+    });
+
+    test('記録が壊れていても、ほかの設定は使える', () async {
+      await put(const GeneralTarget(), 1.5);
+      store.documents['equalizer.json'] = '{"general":{"on":true,"gains":[1]}}';
+      await open();
+      await playback().playSongs([_a]);
+      await settle();
+      expect(player.speed, 1.5);
+      expect(player.curve, isNull);
+    });
   });
 
   test('設定の記録が壊れていても再生できる', () async {

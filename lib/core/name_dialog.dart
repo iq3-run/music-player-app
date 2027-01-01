@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 /// Null if the user cancels; never empty.
-Future<String?> askPlaylistName(
+Future<String?> askName(
   BuildContext context, {
   required String title,
   String initial = '',

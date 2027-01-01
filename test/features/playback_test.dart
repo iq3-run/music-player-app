@@ -9,6 +9,7 @@ import 'package:music_player/features/playback/audio_handler.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
+import 'package:music_player/features/sound/profiles.dart';
 import 'package:music_player/features/sound/sound.dart';
 import 'package:music_player/features/sound/sound_controller.dart';
 import 'package:song_audio/song_audio.dart';

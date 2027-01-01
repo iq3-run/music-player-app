@@ -13,6 +13,9 @@ import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/play_queue.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
+import 'package:music_player/features/sound/equalizer.dart';
+import 'package:music_player/features/sound/equalizer_controller.dart';
+import 'package:music_player/features/sound/profiles.dart';
 import 'package:music_player/features/sound/sound.dart';
 import 'package:music_player/features/sound/sound_controller.dart';
 import 'package:song_audio/song_audio.dart';
@@ -37,6 +40,8 @@ class PlaybackState {
     this.repeat = PlayerRepeat.off,
     this.sound = const Sound(),
     this.soundTarget = const GeneralTarget(),
+    this.equalizer = const Equalizer(),
+    this.equalizerTarget = const GeneralTarget(),
     this.sleepAt,
     this.sleepAfterSong = false,
     this.failedTitle,
@@ -49,6 +54,8 @@ class PlaybackState {
   /// How the current song plays, and where that was set.
   final Sound sound;
   final SoundTarget soundTarget;
+  final Equalizer equalizer;
+  final SoundTarget equalizerTarget;
 
   /// When the sleep timer will pause; null if it is not set.
   final DateTime? sleepAt;
@@ -69,6 +76,8 @@ class PlaybackState {
     PlayerRepeat? repeat,
     Sound? sound,
     SoundTarget? soundTarget,
+    Equalizer? equalizer,
+    SoundTarget? equalizerTarget,
     DateTime? Function()? sleepAt,
     bool? sleepAfterSong,
     String? Function()? failedTitle,
@@ -78,6 +87,8 @@ class PlaybackState {
     repeat: repeat ?? this.repeat,
     sound: sound ?? this.sound,
     soundTarget: soundTarget ?? this.soundTarget,
+    equalizer: equalizer ?? this.equalizer,
+    equalizerTarget: equalizerTarget ?? this.equalizerTarget,
     sleepAt: sleepAt == null ? this.sleepAt : sleepAt(),
     sleepAfterSong: sleepAfterSong ?? this.sleepAfterSong,
     failedTitle: failedTitle == null ? this.failedTitle : failedTitle(),
@@ -117,6 +128,7 @@ class PlaybackController extends Notifier<PlaybackState> {
 
   /// As the player knows it.
   Sound? _sound;
+  Equalizer? _equalizer;
 
   /// Decided when a song starts: editing the queue must not change the volume
   /// in the middle of it.
@@ -152,6 +164,7 @@ class PlaybackController extends Notifier<PlaybackState> {
       ..listen(loudnessProvider, (_, _) => _updateGain())
       ..listen(settingsProvider, (_, _) => _updateGain())
       ..listen(soundProvider, (_, _) => _updateSound())
+      ..listen(equalizerProvider, (_, _) => _updateSound())
       ..listen(playlistsProvider, (_, _) => _updateSound())
       ..listen(libraryProvider, (_, library) {
         if (library.value case final l? when state.queue.entries.isNotEmpty) {
@@ -494,7 +507,7 @@ class PlaybackController extends Notifier<PlaybackState> {
     final song = _song;
     if (song == null) return;
     final settings = ref.read(settingsProvider).value ?? const Settings();
-    final gain = settings.levelVolume
+    final leveling = settings.levelVolume
         ? levelingGain(
             song,
             album: _levelsAlbum(settings) ? _album : null,
@@ -502,6 +515,8 @@ class PlaybackController extends Notifier<PlaybackState> {
             targetLufs: settings.target.lufs,
           )
         : 0.0;
+    // What the equalizer raises must not reach full scale.
+    final gain = leveling - (_equalizer?.boost ?? 0);
     if (gain == _gain) return;
     _gain = gain;
     unawaited(
@@ -512,15 +527,36 @@ class PlaybackController extends Notifier<PlaybackState> {
   }
 
   void _updateSound() {
-    final profiles = ref.read(soundProvider).value;
-    if (profiles == null) return;
-    final (target, sound) = profiles.resolve(
-      soundTargets(
-        state.queue.current,
-        library: ref.read(libraryProvider).value,
-        playlists: ref.read(playlistsProvider).value,
-      ),
+    final targets = soundTargets(
+      state.queue.current,
+      library: ref.read(libraryProvider).value,
+      playlists: ref.read(playlistsProvider).value,
     );
+    if (ref.read(equalizerProvider).value case final profiles?) {
+      _setEqualizer(profiles.resolve(targets));
+    }
+    if (ref.read(soundProvider).value case final profiles?) {
+      _setSound(profiles.resolve(targets));
+    }
+  }
+
+  void _setEqualizer((SoundTarget, Equalizer) resolved) {
+    final (target, equalizer) = resolved;
+    if (equalizer != state.equalizer || target != state.equalizerTarget) {
+      state = state.copyWith(equalizer: equalizer, equalizerTarget: target);
+    }
+    if (equalizer == _equalizer) return;
+    _equalizer = equalizer;
+    _updateGain();
+    unawaited(
+      _player
+          .setEqualizer(equalizer.curve)
+          .catchError((Object e) => debugPrint('Equalizer not set: $e')),
+    );
+  }
+
+  void _setSound((SoundTarget, Sound) resolved) {
+    final (target, sound) = resolved;
     if (sound != state.sound || target != state.soundTarget) {
       state = state.copyWith(sound: sound, soundTarget: target);
     }
@@ -564,12 +600,17 @@ class PlaybackController extends Notifier<PlaybackState> {
   // Going on where the user left off
 
   Future<void> _restore() async {
-    try {
-      // First of all: saving the queue drops what older versions kept there.
-      await ref.read(soundProvider.future);
-      await ref.read(playlistsProvider.future);
-    } on Object catch (e) {
-      debugPrint('Playing without own sounds: $e');
+    // First of all: saving the queue drops what older versions kept there.
+    for (final settings in [
+      soundProvider.future,
+      equalizerProvider.future,
+      playlistsProvider.future,
+    ]) {
+      try {
+        await ref.read(settings);
+      } on Object catch (e) {
+        debugPrint('Playing without own settings: $e');
+      }
     }
     try {
       final store = await ref.read(documentStoreProvider.future);

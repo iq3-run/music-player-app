@@ -102,6 +102,7 @@ class FakePlayer implements SongPlayer {
   double gain = 0;
   double speed = 1;
   double semitones = 0;
+  Map<double, double>? curve;
   int loads = 0;
   PlayerRepeat repeat = PlayerRepeat.off;
   Set<String> broken = {};
@@ -194,6 +195,10 @@ class FakePlayer implements SongPlayer {
 
   @override
   Future<void> setGain(double db) async => gain = db;
+
+  @override
+  Future<void> setEqualizer(Map<double, double>? curve) async =>
+      this.curve = curve;
 
   @override
   Stream<Duration> get positions => _positions.stream;

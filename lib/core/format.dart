@@ -14,4 +14,9 @@ String formatSpeed(double speed) =>
     '${speed.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}倍';
 
 /// e.g. `+2`, `±0`, `-1`.
-String formatSemitones(int n) => n == 0 ? '±0' : (n > 0 ? '+$n' : '$n');
+String formatSigned(int n) => n == 0 ? '±0' : (n > 0 ? '+$n' : '$n');
+
+/// e.g. `60 Hz`, `3.6 kHz`.
+String formatFrequency(double hz) => hz < 1000
+    ? '${hz.round()} Hz'
+    : '${(hz / 1000).toStringAsFixed(1).replaceFirst('.0', '')} kHz';

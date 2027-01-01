@@ -472,6 +472,46 @@ void main() {
     expect(app.player.speed, closeTo(1.05, 1e-9));
   });
 
+  testWidgets('イコライザーを調整し、名前をつけて保存できる', (tester) async {
+    final app = await _open(tester);
+    await tester.openPlayer();
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tapAndWait(finder);
+    }
+
+    await tap(find.text('イコライザー'));
+    await tap(find.text('イコライザーを使う'));
+    expect(app.player.curve, isNull);
+    await tap(find.text('低音を強める'));
+    expect(app.player.curve![60], 6);
+    expect(find.text('名前をつけて保存'), findsNothing);
+
+    await tester.ensureVisible(find.byType(Slider).last);
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(find.byType(Slider).last));
+    await tester.drag(find.byType(Slider).last, const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(app.player.curve![14000], -10);
+    await tap(find.text('名前をつけて保存'));
+    await tester.enterText(find.byType(TextField), '自分用');
+    await tester.pump();
+    await tester.tapAndWait(find.text('決定'));
+    await tap(find.text('平ら'));
+    expect(app.player.curve, isNull);
+    await tap(find.text('自分用'));
+    expect(app.player.curve![14000], -10);
+
+    await tap(find.byTooltip('「自分用」を消す'));
+    await tester.tapAndWait(find.text('消す'));
+    expect(find.text('自分用'), findsNothing);
+    expect(app.player.curve![14000], -10);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('イコライザー：オン'), findsOneWidget);
+  });
+
   testWidgets('音量の揃え方を選べる', (tester) async {
     final app = await _open(tester);
     await tester.tapAndWait(find.byTooltip('設定'));

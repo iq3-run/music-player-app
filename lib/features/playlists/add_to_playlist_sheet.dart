@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:app_kit/app_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:music_player/features/playlists/name_dialog.dart';
+import 'package:music_player/core/name_dialog.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
@@ -37,7 +37,7 @@ class _AddToPlaylist extends ConsumerWidget {
             title: const Text('新しいプレイリスト'),
             onTap: () async {
               Navigator.of(context).pop();
-              final name = await askPlaylistName(page, title: '新しいプレイリスト');
+              final name = await askName(page, title: '新しいプレイリスト');
               if (name == null) return;
               await saveWithFeedback(
                 messenger,

@@ -9,6 +9,8 @@ import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playback/queue_screen.dart';
 import 'package:music_player/features/playback/sleep_sheet.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
+import 'package:music_player/features/sound/equalizer_sheet.dart';
+import 'package:music_player/features/sound/profiles.dart';
 import 'package:music_player/features/sound/sound.dart';
 import 'package:music_player/features/sound/sound_sheet.dart';
 import 'package:song_audio/song_audio.dart';
@@ -273,6 +275,7 @@ class _Extras extends StatelessWidget {
   Widget build(BuildContext context) {
     final sound = state.sound;
     final own = state.soundTarget is! GeneralTarget;
+    final ownEqualizer = state.equalizerTarget is! GeneralTarget;
     final sleeping = state.sleepAt != null || state.sleepAfterSong;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
@@ -285,9 +288,18 @@ class _Extras extends StatelessWidget {
             label: Text(
               own || sound != const Sound()
                   ? '${formatSpeed(sound.speed)} '
-                        '${formatSemitones(sound.semitones)}'
+                        '${formatSigned(sound.semitones)}'
                         '${own ? '（${state.soundTarget.label}）' : ''}'
                   : '速度・ピッチ',
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () => showFormSheet(context, const EqualizerSheet()),
+            icon: const Icon(Icons.equalizer),
+            label: Text(
+              'イコライザー'
+              '${state.equalizer.on ? '：オン' : ''}'
+              '${ownEqualizer ? '（${state.equalizerTarget.label}）' : ''}',
             ),
           ),
           TextButton.icon(
