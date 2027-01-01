@@ -141,6 +141,17 @@ void main() {
     expect(missing.single.title, 'B');
   });
 
+  test('バックアップにある別の曲には、つながない', () async {
+    final copy = song('A', size: 10, folder: '/copy');
+    final old = _Phone([_a, copy]);
+    await old.scan();
+    await old.playlists.create('旅', [_a.path, copy.path]);
+    final phone = await _newPhone([_a]);
+    final restored = await phone.backup.restore(await take(old));
+    expect(restored.missing, 1);
+    expect((await phone.records() as Map)['旅'], [_a.path, copy.path]);
+  });
+
   test('見つからない曲の情報も、次のバックアップに残す', () async {
     final backup = await take(await _oldPhone());
     final phone = await _newPhone([]);
