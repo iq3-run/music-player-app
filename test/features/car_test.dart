@@ -172,6 +172,37 @@ void main() {
     expect(_titles(await car.open(['曲'])), contains('新しい曲'));
   });
 
+  test('一覧をいくつ開いても、変化は一覧ごとに1度だけ知らせる', () async {
+    final car = _Car();
+    final albums = (await car.open())[1].id;
+    final playlists = (await car.open())[0].id;
+    for (var i = 0; i < 20; i++) {
+      car.handler.subscribeToChildren(jsonEncode(['album', i]));
+      expect(
+        car.handler.subscribeToChildren(albums),
+        same(car.handler.subscribeToChildren(albums)),
+      );
+    }
+    await car.container.read(playHistoryProvider.future);
+    await car.container.read(playlistsProvider.future);
+    await car.settle();
+    final changes = {albums: 0, playlists: 0};
+    for (final id in changes.keys) {
+      car.handler
+          .subscribeToChildren(id)
+          .listen((_) => changes[id] = changes[id]! + 1);
+    }
+    await car.settle();
+    changes.updateAll((_, _) => 0);
+    await car.container.read(playHistoryProvider.notifier).add(_songs[0].path);
+    await car.settle();
+    expect(changes, {albums: 0, playlists: 1});
+    car.device.songs = [..._songs, song('新しい曲')];
+    await car.container.read(libraryProvider.notifier).refresh();
+    await car.settle();
+    expect(changes, {albums: 1, playlists: 2});
+  });
+
   group('声で', () {
     Future<_Car> start() async {
       final car = _Car();

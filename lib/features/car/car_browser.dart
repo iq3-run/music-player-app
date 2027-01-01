@@ -55,19 +55,33 @@ class CarBrowser {
     return items.skip(page * size).take(size).toList();
   });
 
+  /// By the ID of the list.
+  final _changes = <String, BehaviorSubject<Map<String, dynamic>>>{};
+
   /// Reports that what [children] gives for [id] may have changed.
+  ///
+  /// audio_service never stops listening, so every list ever opened shares the
+  /// same few listeners.
   ValueStream<Map<String, dynamic>> changes(String id) {
-    final changes = BehaviorSubject<Map<String, dynamic>>();
-    // The tabs stay, and asking for them reads the device again.
-    if (id == AudioService.browsableRootId) return changes;
-    void report(Object? _, Object? _) => changes.add(const {});
-    _container
-      ..listen(libraryProvider, report)
-      ..listen(playlistsProvider, report);
-    if (_decoded(id) case ['recent' || 'most' || 'playlists', ...]) {
-      _container.listen(playHistoryProvider, report);
+    if (_changes.isEmpty) {
+      _container
+        ..listen(libraryProvider, (_, _) => _report())
+        ..listen(playlistsProvider, (_, _) => _report())
+        ..listen(playHistoryProvider, (_, _) => _report(onlyHistory: true));
     }
-    return changes;
+    return _changes[id] ??= BehaviorSubject();
+  }
+
+  void _report({bool onlyHistory = false}) {
+    for (final MapEntry(key: id, value: changes) in _changes.entries) {
+      // The tabs stay, and asking for them reads the device again.
+      if (id == AudioService.browsableRootId) continue;
+      final showsHistory = switch (_decoded(id)) {
+        ['recent' || 'most' || 'playlists', ...] => true,
+        _ => false,
+      };
+      if (!onlyHistory || showsHistory) changes.add(const {});
+    }
   }
 
   Future<List<MediaItem>> _children(String id) async {
