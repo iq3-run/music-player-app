@@ -440,6 +440,16 @@ void main() {
     });
   });
 
+  testWidgets('音量の揃え方を選べる', (tester) async {
+    final app = await _open(tester);
+    await tester.tapAndWait(find.byTooltip('設定'));
+    await tester.tapAndWait(find.text('アルバムごと'));
+    final saved = jsonDecode(app.store.documents['settings.json']!) as Map;
+    expect(saved['levelingUnit'], 'album');
+    await tester.tapAndWait(find.text('音量を揃える'));
+    expect(find.text('アルバムごと'), findsNothing);
+  });
+
   testWidgets('バックアップを保存し、確認のうえで復元できる', (tester) async {
     final app = await _open(tester);
     Future<void> favorite(String tooltip) async {

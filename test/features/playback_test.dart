@@ -227,6 +227,113 @@ void main() {
       expect(s.player.gain, 0);
     });
 
+    group('アルバム', () {
+      // As one: about -12.6 LUFS, so -1.4 dB. By song: -4 and +2 dB.
+      const loud = Loudness(lufs: -10, peakDb: -1);
+      const quiet = Loudness(lufs: -20, peakDb: -3);
+      final album = [
+        song('A', album: '春', albumId: 1, track: 1),
+        song('B', album: '春', albumId: 1, track: 2),
+      ];
+      final other = song('X');
+      final asAlbum = closeTo(-1.4, 0.01);
+
+      Future<(_Setup, PlaybackController)> start({
+        LevelingUnit unit = LevelingUnit.auto,
+        List<Song>? songs,
+        Map<String, Loudness> loudness = const {'A': loud, 'B': quiet},
+      }) async {
+        final s = _Setup(
+          device: FakeDevice(songs ?? [...album, other])..loudness = loudness,
+        );
+        final playback = await s.start();
+        await s.container
+            .read(settingsProvider.notifier)
+            .edit((x) => x.copyWith(levelingUnit: unit));
+        await s.settle();
+        return (s, playback);
+      }
+
+      test('自動では、順番に聴くときだけ曲どうしの差を残す', () async {
+        final (s, playback) = await start();
+        await playback.playSongs(album);
+        expect(s.player.gain, asAlbum);
+        s.player.finish();
+        expect(s.player.gain, asAlbum);
+
+        await playback.playSongs([album[1], album[0]]);
+        expect(s.player.gain, closeTo(2, 1e-9), reason: '逆の順');
+        await playback.playSongs([album[0], other, album[1]]);
+        expect(s.player.gain, closeTo(-4, 1e-9), reason: '間に別の曲');
+        await playback.playSongs(album, shuffle: true);
+        expect(s.player.gain, isNot(asAlbum));
+      });
+
+      test('再生リストを編集しても、曲の途中では変えない', () async {
+        final (s, playback) = await start();
+        await playback.playSongs(album);
+        await playback.enqueue([other], next: true);
+        await playback.setShuffle(on: true);
+        expect(s.player.gain, asAlbum);
+        await playback.setShuffle(on: false);
+        await playback.jumpTo(0);
+        expect(s.player.gain, closeTo(-4, 1e-9));
+      });
+
+      test('設定で、いつも曲ごと、いつもアルバムごとにできる', () async {
+        final (s, playback) = await start(unit: LevelingUnit.song);
+        await playback.playSongs(album);
+        expect(s.player.gain, closeTo(-4, 1e-9));
+        await s.container
+            .read(settingsProvider.notifier)
+            .edit((x) => x.copyWith(levelingUnit: LevelingUnit.album));
+        expect(s.player.gain, asAlbum);
+        await playback.playSongs([album[1]]);
+        expect(s.player.gain, asAlbum);
+      });
+
+      test('小さいアルバムは、最も大きいピークが音割れしない範囲で上げる', () async {
+        final (s, playback) = await start(
+          loudness: const {
+            'A': Loudness(lufs: -24, peakDb: -4),
+            'B': Loudness(lufs: -24, peakDb: -20),
+          },
+        );
+        await playback.playSongs(album, start: 1);
+        expect(s.player.gain, closeTo(3, 1e-9));
+      });
+
+      test('分析できない曲は、上げない', () async {
+        final (s, playback) = await start(
+          loudness: const {'A': Loudness(lufs: -24, peakDb: -20)},
+        );
+        await playback.playSongs(album);
+        expect(s.player.gain, closeTo(10, 1e-9));
+        s.player.finish();
+        expect(s.player.gain, 0);
+      });
+
+      test('タグのない曲を、フォルダーごとのアルバムとして扱わない', () async {
+        final loose = [
+          song('A', album: 'music', albumId: 9),
+          song('B', album: 'music', albumId: 9),
+        ];
+        final (s, playback) = await start(
+          unit: LevelingUnit.album,
+          songs: loose,
+        );
+        await playback.playSongs(loose);
+        expect(s.player.gain, closeTo(-4, 1e-9));
+      });
+    });
+
+    test('以前の版の設定は、自動として読む', () {
+      final json = const Settings(levelingUnit: LevelingUnit.song).toJson();
+      expect(Settings.fromJson(json).levelingUnit, LevelingUnit.song);
+      json.remove('levelingUnit');
+      expect(Settings.fromJson(json).levelingUnit, LevelingUnit.auto);
+    });
+
     test('分析は1曲1回だけ行い、変更された曲はやり直す', () async {
       final loudness = {
         for (final x in _songs) x.title: const Loudness(lufs: -9, peakDb: 0),

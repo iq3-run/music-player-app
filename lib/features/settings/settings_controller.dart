@@ -14,36 +14,57 @@ enum LoudnessTarget {
   final double lufs;
 }
 
+/// Which songs are made equally loud.
+enum LevelingUnit {
+  auto('自動', 'アルバムを順番に聴いているときはアルバムごと、それ以外は曲ごとに揃えます。'),
+  song('曲ごと', 'どの曲も同じくらいの大きさにします。'),
+  album('アルバムごと', 'いつも、アルバムの中での曲どうしの大きさの差を残します。');
+
+  new(this.label, this.description);
+  final String label;
+  final String description;
+}
+
 @immutable
 class Settings {
   const new({
     this.levelVolume = true,
+    this.levelingUnit = LevelingUnit.auto,
     this.target = LoudnessTarget.standard,
     this.order = SongOrder.title,
   });
 
   factory fromJson(Map<String, dynamic> json) => Settings(
     levelVolume: json['levelVolume'] as bool,
+    levelingUnit: switch (json['levelingUnit']) {
+      // Saved by an older version.
+      null => LevelingUnit.auto,
+      final unit => LevelingUnit.values.byName(unit as String),
+    },
     target: LoudnessTarget.values.byName(json['target'] as String),
     order: SongOrder.values.byName(json['order'] as String),
   );
 
   final bool levelVolume;
+  final LevelingUnit levelingUnit;
   final LoudnessTarget target;
   final SongOrder order;
 
   Map<String, Object?> toJson() => {
     'levelVolume': levelVolume,
+    'levelingUnit': levelingUnit.name,
     'target': target.name,
     'order': order.name,
   };
 
   Settings copyWith({
     bool? levelVolume,
+    LevelingUnit? levelingUnit,
     LoudnessTarget? target,
     SongOrder? order,
   }) => Settings(
     levelVolume: levelVolume ?? this.levelVolume,
+    levelingUnit: levelingUnit ?? this.levelingUnit,
     target: target ?? this.target,
     order: order ?? this.order,
   );
