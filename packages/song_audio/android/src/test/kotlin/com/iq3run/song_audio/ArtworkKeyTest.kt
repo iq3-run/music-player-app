@@ -12,6 +12,17 @@ internal class ArtworkKeyTest {
     }
 
     @Test
+    fun readsTheLongestIds() {
+        val longest = "album-${Long.MAX_VALUE}"
+        assertEquals(longest, "${ArtworkKey.parse(longest)}")
+    }
+
+    @Test
+    fun refusesIdsTooLargeForALong() {
+        assertNull(ArtworkKey.parse("album-9223372036854775808"))
+    }
+
+    @Test
     fun refusesEverythingElse() {
         for (text in listOf("", "album-", "album--7", "../song-1", "song-1/..", "song-1\n")) {
             assertNull(ArtworkKey.parse(text), text)

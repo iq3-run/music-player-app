@@ -78,9 +78,9 @@ internal data class ArtworkKey(val isAlbum: Boolean, val id: Long) {
 
     companion object {
         fun parse(text: String): ArtworkKey? {
-            val (kind, id) = Regex("(album|song)-([0-9]{1,18})").matchEntire(text)?.destructured
+            val (kind, id) = Regex("(album|song)-([0-9]{1,19})").matchEntire(text)?.destructured
                 ?: return null
-            return ArtworkKey(kind == "album", id.toLong())
+            return id.toLongOrNull()?.let { ArtworkKey(kind == "album", it) }
         }
     }
 }
