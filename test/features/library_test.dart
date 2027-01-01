@@ -6,6 +6,7 @@ import 'package:music_player/features/library/library.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playlists/m3u.dart';
 import 'package:music_player/features/playlists/playlist.dart';
+import 'package:music_player/features/record/play_record.dart';
 import 'package:song_audio/song_audio.dart';
 
 import '../fakes.dart';
@@ -178,5 +179,55 @@ void main() {
     ]);
     expect(history.mostPlayed, ['a', 'c', 'b']);
     expect(history.recent, ['c', 'a', 'b']);
+  });
+
+  group('再生の記録', () {
+    final a = song('a', artist: '花');
+    final b = song('b', artist: '花');
+    final c = song('c', artist: '月');
+    final d = song('d');
+    final history = PlayHistory([
+      (path: c.path, at: DateTime(2025, 12, 31, 23, 59)),
+      (path: c.path, at: DateTime(2027)),
+      (path: '/消した曲.mp3', at: DateTime(2027, 1, 31, 23, 59)),
+      (path: a.path, at: DateTime(2027, 2)),
+      (path: b.path, at: DateTime(2027, 2, 28)),
+      (path: c.path, at: DateTime(2027, 2, 28)),
+      (path: d.path, at: DateTime(2027, 2, 28)),
+    ]);
+    PlayRecord record(Period period) =>
+        PlayRecord(period, history, Library([a, b, c, d]));
+
+    test('月は日ごと、年は月ごと、全期間は年ごとに数える', () {
+      final february = record(const Period(2027, 2));
+      expect(february.bars, hasLength(28));
+      expect(february.bars.first.count, 1);
+      expect(february.bars.last.count, 3);
+      expect(record(const Period(2027)).bars.map((b) => b.count), [
+        2, 4, ...List.filled(10, 0), //
+      ]);
+      expect(record(const Period.all()).bars.map((b) => (b.label, b.count)), [
+        ('2025', 1),
+        ('2026', 0),
+        ('2027', 6),
+      ]);
+    });
+
+    test('消した曲も回数に含め、順位には入れない', () {
+      final january = record(const Period(2027, 1));
+      expect(january.total, 2);
+      expect(january.missing, 1);
+      expect(january.songs.map((s) => s.$1.title), ['c']);
+    });
+
+    test('アーティストは曲をまとめて数え、不明な曲は入れない', () {
+      expect(record(const Period(2027, 2)).artists, [('花', 2), ('月', 1)]);
+    });
+
+    test('前後の月と年へ、年をまたいで移れる', () {
+      expect(const Period(2027, 1).previous, const Period(2026, 12));
+      expect(const Period(2026, 12).next, const Period(2027, 1));
+      expect(const Period(2027).previous, const Period(2026));
+    });
   });
 }

@@ -27,25 +27,26 @@ class PlayHistory {
   /// Paths without repeats, the latest first.
   List<String> get recent => {for (final p in plays.reversed) p.path}.toList();
 
-  Map<String, int> get counts {
-    final counts = <String, int>{};
-    for (final p in plays) {
-      counts[p.path] = (counts[p.path] ?? 0) + 1;
-    }
-    return counts;
-  }
-
   /// Paths, the most played first.
-  List<String> get mostPlayed {
-    final counts = this.counts;
-    // Among equals, the one played last.
-    final paths = recent;
-    final rank = {for (final (i, p) in paths.indexed) p: i};
-    return paths..sort((a, b) {
-      final byCount = counts[b]!.compareTo(counts[a]!);
-      return byCount != 0 ? byCount : rank[a]!.compareTo(rank[b]!);
-    });
+  List<String> get mostPlayed => [
+    for (final (path, _) in ranked(plays.map((p) => p.path))) path,
+  ];
+}
+
+/// How often each of [names] is there, the most frequent first. Among equals,
+/// the one that came last.
+List<(String, int)> ranked(Iterable<String> names) {
+  final counts = <String, int>{};
+  final lastAt = <String, int>{};
+  for (final (i, name) in names.indexed) {
+    counts[name] = (counts[name] ?? 0) + 1;
+    lastAt[name] = i;
   }
+  return [for (final MapEntry(:key, :value) in counts.entries) (key, value)]
+    ..sort((a, b) {
+      final byCount = b.$2.compareTo(a.$2);
+      return byCount != 0 ? byCount : lastAt[b.$1]!.compareTo(lastAt[a.$1]!);
+    });
 }
 
 final playHistoryProvider =
