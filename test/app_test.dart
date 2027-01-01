@@ -24,7 +24,11 @@ typedef _App = ({
   MemoryDocumentStore store,
 });
 
-Future<_App> _open(WidgetTester tester, {FakeDevice? device}) async {
+Future<_App> _open(
+  WidgetTester tester, {
+  FakeDevice? device,
+  Map<String, String> documents = const {},
+}) async {
   tester.view
     ..physicalSize = const Size(390, 844)
     ..devicePixelRatio = 1;
@@ -33,7 +37,7 @@ Future<_App> _open(WidgetTester tester, {FakeDevice? device}) async {
     device: device ?? FakeDevice(_library),
     player: FakePlayer(),
     files: FakeFiles(),
-    store: MemoryDocumentStore(),
+    store: MemoryDocumentStore()..documents.addAll(documents),
   );
   await tester.pumpWidget(
     ProviderScope(
@@ -401,6 +405,38 @@ void main() {
       expect(find.text('確かめる曲はありません。'), findsOneWidget);
       await tester.tapAndWait(find.byType(BackButton));
       expect(find.textContaining('移動したかもしれない'), findsNothing);
+    });
+
+    testWidgets('記録のある曲にまとめるときは、先に確認する', (tester) async {
+      Song night(String folder) =>
+          song('夜', artist: '月', folder: folder, size: 7);
+      final app = await _open(
+        tester,
+        device: FakeDevice([night('/a'), night('/b')]),
+        documents: {
+          'playlists.json': jsonEncode({
+            'playlists': <Object>[],
+            'favorites': ['/a/夜.mp3', '/b/夜.mp3'],
+          }),
+        },
+      );
+      app.device.songs = [night('/new')];
+      await tester.tapAndWait(find.byTooltip('設定'));
+      await tester.scrollUntilVisible(find.text('端末の曲を読み込み直す'), 100);
+      await tester.tapAndWait(find.text('端末の曲を読み込み直す'));
+      await tester.tapAndWait(find.byType(BackButton));
+      await tester.tapAndWait(find.text('移動したかもしれない曲が2曲あります'));
+
+      await tester.tapAndWait(find.text('/new/夜.mp3').first);
+      expect(favorites(app), ['/new/夜.mp3', '/b/夜.mp3']);
+      await tester.tapAndWait(find.text('/new/夜.mp3'));
+      expect(find.text('1曲にまとめますか？'), findsOneWidget);
+      await tester.tapAndWait(find.text('やめる'));
+      expect(favorites(app), ['/new/夜.mp3', '/b/夜.mp3']);
+      await tester.tapAndWait(find.text('/new/夜.mp3'));
+      await tester.tapAndWait(find.text('まとめる'));
+      expect(favorites(app), ['/new/夜.mp3']);
+      expect(find.text('確かめる曲はありません。'), findsOneWidget);
     });
   });
 

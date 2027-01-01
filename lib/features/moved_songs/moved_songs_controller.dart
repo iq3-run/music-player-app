@@ -84,7 +84,18 @@ class MissingSongsController extends DocumentNotifier<List<Song>> {
     return left.length;
   }
 
-  /// The user says that [missing] is now [found].
+  /// Whether linking another song to [song] would mix up their records, which
+  /// can't be undone.
+  Future<bool> hasRecords(Song song) async {
+    final playlists = await ref.read(playlistsProvider.future);
+    final history = await ref.read(playHistoryProvider.future);
+    return playlists.favorites.contains(song.path) ||
+        playlists.all.any((p) => p.paths.contains(song.path)) ||
+        history.plays.any((p) => p.path == song.path);
+  }
+
+  /// The user says that [missing] is now [found]. Several songs can become
+  /// one: that is what tidying up copies looks like.
   Future<void> link(Song missing, Song found) async {
     await _relink([(from: missing, to: found)]);
     await forget(missing);

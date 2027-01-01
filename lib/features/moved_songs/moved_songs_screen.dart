@@ -76,11 +76,17 @@ class _Question extends ConsumerWidget {
               leading: Artwork(song, size: 48),
               title: Text(_place(song)),
               subtitle: const Text('この曲に引き継ぐ'),
-              onTap: () => saveWithFeedback(
-                messenger,
-                () => controller.link(missing, song),
-                message: '「${missing.title}」を引き継ぎました',
-              ),
+              onTap: () => saveWithFeedback(messenger, () async {
+                if (await controller.hasRecords(song)) {
+                  if (!context.mounted || !await _confirmMerge(context)) return;
+                }
+                await controller.link(missing, song);
+                messenger
+                  ..clearSnackBars()
+                  ..showSnackBar(
+                    SnackBar(content: Text('「${missing.title}」を引き継ぎました')),
+                  );
+              }),
             ),
           Align(
             alignment: AlignmentDirectional.centerEnd,
@@ -94,6 +100,15 @@ class _Question extends ConsumerWidget {
       ),
     );
   }
+
+  Future<bool> _confirmMerge(BuildContext context) => confirm(
+    context,
+    title: '1曲にまとめますか？',
+    message:
+        '選んだ曲には、すでにプレイリストや再生の記録などがあります。'
+        'まとめると、元の2曲に分けることはできません。',
+    action: 'まとめる',
+  );
 
   static String _place(Song song) =>
       song.path.replaceFirst(RegExp(r'^/storage/emulated/\d+/'), '');
