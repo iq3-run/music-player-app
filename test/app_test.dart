@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:music_player/app.dart';
+import 'package:music_player/features/lyrics/lyrics_view.dart';
 import 'package:music_player/features/playback/gesture_artwork.dart';
 import 'package:song_audio/song_audio.dart';
 
@@ -23,7 +24,11 @@ typedef _App = ({
   MemoryDocumentStore store,
 });
 
-Future<_App> _open(WidgetTester tester, {FakeDevice? device}) async {
+Future<_App> _open(
+  WidgetTester tester, {
+  FakeDevice? device,
+  Map<String, String> documents = const {},
+}) async {
   tester.view
     ..physicalSize = const Size(390, 844)
     ..devicePixelRatio = 1;
@@ -32,7 +37,7 @@ Future<_App> _open(WidgetTester tester, {FakeDevice? device}) async {
     device: device ?? FakeDevice(_library),
     player: FakePlayer(),
     files: FakeFiles(),
-    store: MemoryDocumentStore(),
+    store: MemoryDocumentStore()..documents.addAll(documents),
   );
   await tester.pumpWidget(
     ProviderScope(
@@ -271,6 +276,257 @@ void main() {
     expect(find.text('1.05倍'), findsOneWidget);
   });
 
+  group('歌詞', () {
+    final timed = [
+      for (var i = 0; i < 40; i++) '[00:${'${i + 10}'.padLeft(2, '0')}.00]$i行目',
+    ].join('\n');
+
+    Future<_App> openLyrics(WidgetTester tester, String? lyrics) async {
+      final device = FakeDevice(_library);
+      if (lyrics != null) device.songLyrics['朝'] = lyrics;
+      final app = await _open(tester, device: device);
+      await tester.openPlayer();
+      await tester.tapAndWait(find.byTooltip('歌詞を表示'));
+      return app;
+    }
+
+    Color? color(WidgetTester tester, String text) =>
+        tester.widget<Text>(find.text(text)).style?.color;
+
+    bool visible(WidgetTester tester, String text) => tester
+        .getRect(find.byType(LyricsView))
+        .contains(tester.getCenter(find.text(text)));
+
+    testWidgets('再生に合わせて進み、行を押すとそこから再生する', (tester) async {
+      final app = await openLyrics(tester, timed);
+      expect(visible(tester, '30行目'), isFalse);
+      app.player.advance(const Duration(seconds: 40));
+      await tester.pumpAndSettle();
+      expect(visible(tester, '30行目'), isTrue);
+      expect(color(tester, '30行目'), isNot(color(tester, '29行目')));
+      await tester.tapAndWait(find.byTooltip('一時停止'));
+      await tester.tapAndWait(find.text('29行目'));
+      expect(app.player.position, const Duration(seconds: 39));
+      expect(app.player.isPlaying, isTrue);
+      expect(color(tester, '29行目'), isNot(color(tester, '30行目')));
+    });
+
+    testWidgets('自分で動かしている間は、勝手に戻さない', (tester) async {
+      final app = await openLyrics(tester, timed);
+      app.player.advance(const Duration(seconds: 40));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(LyricsView), const Offset(0, 2000));
+      await tester.pumpAndSettle();
+      app.player.advance(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(visible(tester, '0行目'), isTrue);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(visible(tester, '31行目'), isTrue);
+    });
+
+    testWidgets('途中で開いても、今の行から表示する', (tester) async {
+      final app = await openLyrics(tester, timed);
+      await tester.tapAndWait(find.byTooltip('ジャケットを表示'));
+      app.player.advance(const Duration(seconds: 45));
+      await tester.tapAndWait(find.byTooltip('一時停止'));
+      await tester.tapAndWait(find.byTooltip('歌詞を表示'));
+      expect(visible(tester, '35行目'), isTrue);
+    });
+
+    testWidgets('曲が変わると、歌詞も変わる', (tester) async {
+      final app = await openLyrics(tester, timed);
+      app.device.songLyrics['昼'] = '昼の歌';
+      await tester.tapAndWait(find.byTooltip('前の曲'));
+      expect(find.text('昼の歌'), findsOneWidget);
+    });
+
+    testWidgets('見つからないときは、フォルダーを選べる', (tester) async {
+      final app = await openLyrics(tester, null);
+      app.device.lyricsInFolder = {'朝': '朝の歌'};
+      await tester.tapAndWait(find.text('フォルダーを選ぶ'));
+      expect(find.text('朝の歌'), findsOneWidget);
+    });
+  });
+
+  group('移動した曲', () {
+    final copy = song('夜', artist: '月', folder: '/new', size: 7);
+
+    Future<_App> favoriteAndMove(
+      WidgetTester tester, {
+      required List<Song> then,
+    }) async {
+      final app = await _open(tester);
+      await tester.tapAndWait(find.text('夜'));
+      await tester.tapAndWait(find.text('夜').last);
+      await tester.tapAndWait(find.byTooltip('お気に入りに追加'));
+      await tester.tapAndWait(find.byType(CloseButton));
+      app.device.songs = then;
+      await tester.tapAndWait(find.byTooltip('設定'));
+      await tester.scrollUntilVisible(find.text('端末の曲を読み込み直す'), 100);
+      await tester.tapAndWait(find.text('端末の曲を読み込み直す'));
+      await tester.tapAndWait(find.byType(BackButton));
+      return app;
+    }
+
+    List<Object?> favorites(_App app) =>
+        (jsonDecode(app.store.documents['playlists.json']!) as Map)['favorites']
+            as List;
+
+    testWidgets('引き継いだことを知らせる', (tester) async {
+      final app = await _open(tester);
+      await tester.tapAndWait(find.text('夜'));
+      await tester.tapAndWait(find.text('夜').last);
+      await tester.tapAndWait(find.byTooltip('お気に入りに追加'));
+      await tester.tapAndWait(find.byType(CloseButton));
+      app.device.songs = [..._library.take(2), copy];
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('移動した1曲を、プレイリストなどに引き継ぎました'), findsOneWidget);
+      expect(favorites(app), ['/new/夜.mp3']);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
+    testWidgets('決められないときは、案内から選べる', (tester) async {
+      final app = await favoriteAndMove(
+        tester,
+        then: [
+          ..._library.take(2),
+          copy,
+          song('夜', artist: '月', folder: '/other', size: 7),
+        ],
+      );
+      await tester.tapAndWait(find.text('移動したかもしれない曲が1曲あります'));
+      expect(favorites(app), ['/music/夜.mp3']);
+      await tester.tapAndWait(find.text('/other/夜.mp3'));
+      expect(favorites(app), ['/other/夜.mp3']);
+      expect(find.text('確かめる曲はありません。'), findsOneWidget);
+      await tester.tapAndWait(find.byType(BackButton));
+      expect(find.textContaining('移動したかもしれない'), findsNothing);
+    });
+
+    testWidgets('記録のある曲にまとめるときは、先に確認する', (tester) async {
+      Song night(String folder) =>
+          song('夜', artist: '月', folder: folder, size: 7);
+      final app = await _open(
+        tester,
+        device: FakeDevice([night('/a'), night('/b')]),
+        documents: {
+          'playlists.json': jsonEncode({
+            'playlists': <Object>[],
+            'favorites': ['/a/夜.mp3', '/b/夜.mp3'],
+          }),
+        },
+      );
+      app.device.songs = [night('/new')];
+      await tester.tapAndWait(find.byTooltip('設定'));
+      await tester.scrollUntilVisible(find.text('端末の曲を読み込み直す'), 100);
+      await tester.tapAndWait(find.text('端末の曲を読み込み直す'));
+      await tester.tapAndWait(find.byType(BackButton));
+      await tester.tapAndWait(find.text('移動したかもしれない曲が2曲あります'));
+
+      await tester.tapAndWait(find.text('/new/夜.mp3').first);
+      expect(favorites(app), ['/new/夜.mp3', '/b/夜.mp3']);
+      await tester.tapAndWait(find.text('/new/夜.mp3'));
+      expect(find.text('1曲にまとめますか？'), findsOneWidget);
+      await tester.tapAndWait(find.text('やめる'));
+      expect(favorites(app), ['/new/夜.mp3', '/b/夜.mp3']);
+      await tester.tapAndWait(find.text('/new/夜.mp3'));
+      await tester.tapAndWait(find.text('まとめる'));
+      expect(favorites(app), ['/new/夜.mp3']);
+      expect(find.text('確かめる曲はありません。'), findsOneWidget);
+    });
+  });
+
+  testWidgets('再生中の曲だけの速度を決めて、消せる', (tester) async {
+    final app = await _open(tester);
+    await tester.openPlayer();
+    await tester.tapAndWait(find.text('速度・ピッチ'));
+    await tester.tapAndWait(find.text('この曲'));
+    await tester.tapAndWait(find.byTooltip('速度を上げる'));
+    expect(app.player.speed, closeTo(1.05, 1e-9));
+    await tester.tapAndWait(find.text('全体'));
+    expect(find.text('今は「この曲」の設定で再生しています。'), findsOneWidget);
+    await tester.tapAndWait(find.byTooltip('速度を下げる'));
+    expect(app.player.speed, closeTo(1.05, 1e-9));
+    await tester.tapAndWait(find.text('この曲（設定あり）'));
+    await tester.tapAndWait(find.text('この曲の設定を消す'));
+    expect(app.player.speed, closeTo(0.95, 1e-9));
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('0.95倍 ±0'), findsOneWidget);
+  });
+
+  testWidgets('アルバムの画面から、アルバムの速度を決められる', (tester) async {
+    final app = await _open(tester);
+    await tester.tapAndWait(find.text('アルバム'));
+    await tester.tapAndWait(find.text('一日'));
+    await tester.tapAndWait(find.byTooltip('アルバムの速度・ピッチ'));
+    await tester.tapAndWait(find.byTooltip('速度を上げる'));
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(app.player.speed, 1);
+    await tester.tapAndWait(find.text('昼'));
+    expect(app.player.speed, closeTo(1.05, 1e-9));
+  });
+
+  testWidgets('音量の揃え方を選べる', (tester) async {
+    final app = await _open(tester);
+    await tester.tapAndWait(find.byTooltip('設定'));
+    await tester.tapAndWait(find.text('アルバムごと'));
+    final saved = jsonDecode(app.store.documents['settings.json']!) as Map;
+    expect(saved['levelingUnit'], 'album');
+    await tester.tapAndWait(find.text('音量を揃える'));
+    expect(find.text('アルバムごと'), findsNothing);
+  });
+
+  testWidgets('バックアップを保存し、確認のうえで復元できる', (tester) async {
+    final app = await _open(tester);
+    Future<void> favorite(String tooltip) async {
+      await tester.tapAndWait(find.text('夜').last);
+      await tester.tapAndWait(find.byTooltip(tooltip));
+      await tester.tapAndWait(find.byType(CloseButton));
+    }
+
+    Future<void> openBackup() async {
+      await tester.tapAndWait(find.byTooltip('設定'));
+      await tester.scrollUntilVisible(find.text('バックアップから復元'), 100);
+      await tester.pumpAndSettle();
+    }
+
+    List<Object?> favorites() =>
+        (jsonDecode(app.store.documents['playlists.json']!) as Map)['favorites']
+            as List;
+
+    await tester.tapAndWait(find.text('夜'));
+    await favorite('お気に入りに追加');
+    await openBackup();
+    await tester.tapAndWait(find.text('バックアップを保存'));
+    expect(find.text('バックアップを保存しました'), findsOneWidget);
+    final file = app.files.saved['音楽帖_2027-01-05.json']!;
+    await tester.tapAndWait(find.byType(BackButton));
+    await favorite('お気に入りから外す');
+    expect(favorites(), isEmpty);
+
+    await openBackup();
+    app.files.picked = (name: 'x.json', bytes: utf8.encode('{}'));
+    await tester.tapAndWait(find.text('バックアップから復元'));
+    expect(find.textContaining('音楽帖のバックアップではない'), findsOneWidget);
+
+    app.files.picked = (name: 'x.json', bytes: file);
+    await tester.tapAndWait(find.text('バックアップから復元'));
+    expect(find.textContaining('お気に入り 1曲'), findsOneWidget);
+    await tester.tapAndWait(find.text('やめる'));
+    expect(favorites(), isEmpty);
+    await tester.tapAndWait(find.text('バックアップから復元'));
+    await tester.tapAndWait(find.text('置き換える'));
+    expect(favorites(), ['/music/夜.mp3']);
+    await tester.tapAndWait(find.text('元に戻す'));
+    expect(favorites(), isEmpty);
+  });
+
   for (final (name, size, scale) in [
     ('横向き', const Size(740, 360), 1.0),
     ('小さい画面で文字が大きい', const Size(320, 640), 1.5),
@@ -282,6 +538,8 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tapAndWait(find.byTooltip('歌詞を表示'));
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.text('再生リスト'));
       await tester.tapAndWait(find.text('再生リスト'));

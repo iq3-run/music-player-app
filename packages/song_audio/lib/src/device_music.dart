@@ -15,6 +15,15 @@ abstract interface class DeviceMusic {
   /// Null if the song has no cover picture.
   Future<Uri?> artwork(Song song);
 
+  /// From the .lrc file next to the song, or else from its tags. Null if there
+  /// are none. `Lyrics.parse` makes sense of the text.
+  Future<String?> lyrics(Song song);
+
+  /// Lets the user choose a folder whose .lrc files may be read, including
+  /// those in the folders inside. Android hides them otherwise. Returns false
+  /// if the user cancels.
+  Future<bool> chooseLyricsFolder();
+
   /// Reads the whole song, which takes seconds. Requests are handled one at a
   /// time. Throws if the song can't be decoded.
   Future<Loudness> measureLoudness(Song song);
@@ -51,6 +60,16 @@ class AndroidDeviceMusic implements DeviceMusic {
     });
     return path == null ? null : Uri.file(path);
   }
+
+  @override
+  Future<String?> lyrics(Song song) => _channel.invokeMethod<String>('lyrics', {
+    'uri': song.uri,
+    'path': song.path,
+  });
+
+  @override
+  Future<bool> chooseLyricsFolder() async =>
+      (await _channel.invokeMethod<bool>('chooseLyricsFolder'))!;
 
   @override
   Future<Loudness> measureLoudness(Song song) async {

@@ -102,7 +102,9 @@ class WidgetUpdater implements WidgetCommands {
     final paths = id == _favoritesId
         ? playlists.favorites
         : playlists.find(id)?.paths ?? const [];
-    await _playback.playSongs([for (final p in paths) ?library.byPath[p]]);
+    await _playback.playSongs([
+      for (final p in paths) ?library.byPath[p],
+    ], playlist: id == _favoritesId ? null : id);
   }
 }
 

@@ -1,6 +1,7 @@
 import 'package:app_kit/app_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:music_player/features/backup/backup_tiles.dart';
 import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/loudness/loudness_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
@@ -23,12 +24,27 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             const SectionTitle('音量'),
             SwitchListTile(
-              title: const Text('曲ごとの音量を揃える'),
+              title: const Text('音量を揃える'),
               subtitle: const Text('曲を分析して、同じくらいの大きさに聞こえるように調整します。'),
               value: settings.levelVolume,
               onChanged: (on) => edit((s) => s.copyWith(levelVolume: on)),
             ),
             if (settings.levelVolume) ...[
+              RadioGroup<LevelingUnit>(
+                groupValue: settings.levelingUnit,
+                onChanged: (unit) =>
+                    edit((s) => s.copyWith(levelingUnit: unit)),
+                child: Column(
+                  children: [
+                    for (final unit in LevelingUnit.values)
+                      RadioListTile(
+                        value: unit,
+                        title: Text(unit.label),
+                        subtitle: Text(unit.description),
+                      ),
+                  ],
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -72,6 +88,8 @@ class SettingsScreen extends ConsumerWidget {
                 }
               },
             ),
+            const SectionTitle('バックアップ'),
+            const BackupTiles(),
           ],
         ),
       ),

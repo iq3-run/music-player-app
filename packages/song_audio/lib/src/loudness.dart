@@ -7,6 +7,26 @@ import 'package:meta/meta.dart';
 class Loudness {
   const new({required this.lufs, required this.peakDb});
 
+  /// All songs of an album as if they were one. Their loudness is averaged by
+  /// its energy, a close estimate of measuring them in one go.
+  factory ofAlbum(Iterable<({Loudness loudness, Duration duration})> songs) {
+    var energy = 0.0;
+    var time = 0;
+    double? peak;
+    for (final (:loudness, :duration) in songs) {
+      if (loudness.peakDb case final p?) peak = max(peak ?? p, p);
+      // Silence does not count, as within a song.
+      if (loudness.lufs case final lufs?) {
+        energy += duration.inMilliseconds * pow(10, lufs / 10);
+        time += duration.inMilliseconds;
+      }
+    }
+    return Loudness(
+      lufs: time == 0 ? null : 10 * log(energy / time) / ln10,
+      peakDb: peak,
+    );
+  }
+
   /// Integrated loudness after ITU-R BS.1770; null if the song is silent.
   final double? lufs;
 

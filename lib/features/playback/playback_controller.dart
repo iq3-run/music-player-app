@@ -6,10 +6,15 @@ import 'package:app_kit/app_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_player/features/library/library_controller.dart';
+import 'package:music_player/features/loudness/leveling.dart';
 import 'package:music_player/features/loudness/loudness_controller.dart';
+import 'package:music_player/features/moved_songs/moves.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/play_queue.dart';
+import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
+import 'package:music_player/features/sound/sound.dart';
+import 'package:music_player/features/sound/sound_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
 final songPlayerProvider = Provider<SongPlayer>((ref) {
@@ -30,8 +35,8 @@ class PlaybackState {
     this.queue = const PlayQueue(),
     this.playing = false,
     this.repeat = PlayerRepeat.off,
-    this.speed = 1,
-    this.semitones = 0,
+    this.sound = const Sound(),
+    this.soundTarget = const GeneralTarget(),
     this.sleepAt,
     this.sleepAfterSong = false,
     this.failedTitle,
@@ -40,8 +45,10 @@ class PlaybackState {
   final PlayQueue queue;
   final bool playing;
   final PlayerRepeat repeat;
-  final double speed;
-  final int semitones;
+
+  /// How the current song plays, and where that was set.
+  final Sound sound;
+  final SoundTarget soundTarget;
 
   /// When the sleep timer will pause; null if it is not set.
   final DateTime? sleepAt;
@@ -60,8 +67,8 @@ class PlaybackState {
     PlayQueue? queue,
     bool? playing,
     PlayerRepeat? repeat,
-    double? speed,
-    int? semitones,
+    Sound? sound,
+    SoundTarget? soundTarget,
     DateTime? Function()? sleepAt,
     bool? sleepAfterSong,
     String? Function()? failedTitle,
@@ -69,8 +76,8 @@ class PlaybackState {
     queue: queue ?? this.queue,
     playing: playing ?? this.playing,
     repeat: repeat ?? this.repeat,
-    speed: speed ?? this.speed,
-    semitones: semitones ?? this.semitones,
+    sound: sound ?? this.sound,
+    soundTarget: soundTarget ?? this.soundTarget,
     sleepAt: sleepAt == null ? this.sleepAt : sleepAt(),
     sleepAfterSong: sleepAfterSong ?? this.sleepAfterSong,
     failedTitle: failedTitle == null ? this.failedTitle : failedTitle(),
@@ -107,6 +114,13 @@ class PlaybackController extends Notifier<PlaybackState> {
   String? _reportedId;
 
   double? _gain;
+
+  /// As the player knows it.
+  Sound? _sound;
+
+  /// Decided when a song starts: editing the queue must not change the volume
+  /// in the middle of it.
+  bool _albumInOrder = false;
   Timer? _sleepTimer;
   Duration _savedPosition = Duration.zero;
   Duration _lastPosition = Duration.zero;
@@ -137,9 +151,12 @@ class PlaybackController extends Notifier<PlaybackState> {
       ..onDispose(() => _sleepTimer?.cancel())
       ..listen(loudnessProvider, (_, _) => _updateGain())
       ..listen(settingsProvider, (_, _) => _updateGain())
+      ..listen(soundProvider, (_, _) => _updateSound())
+      ..listen(playlistsProvider, (_, _) => _updateSound())
       ..listen(libraryProvider, (_, library) {
         if (library.value case final l? when state.queue.entries.isNotEmpty) {
           state = state.copyWith(queue: state.queue.updated(l.byPath));
+          _updateSound();
         }
       });
     _restored = Future(_restore);
@@ -154,14 +171,20 @@ class PlaybackController extends Notifier<PlaybackState> {
 
   // Starting something new
 
+  /// Songs from a [playlist] play the way that is set for it.
   Future<void> playSongs(
     List<Song> songs, {
+    String? playlist,
     int start = 0,
     bool? shuffle,
   }) async {
     if (songs.isEmpty) return;
     await _restored;
-    var queue = PlayQueue.of(songs, newId: _newId).at(start);
+    var queue = PlayQueue.of(
+      songs,
+      newId: _newId,
+      playlist: playlist,
+    ).at(start);
     if (shuffle ?? state.queue.isShuffled) {
       final random = ref.read(randomProvider);
       // Without a chosen song, the first one is left to chance too.
@@ -177,7 +200,7 @@ class PlaybackController extends Notifier<PlaybackState> {
     await _restored;
     final wasEmpty = state.queue.entries.isEmpty;
     final queue = state.queue.insert([
-      for (final s in songs) (id: _newId(), song: s),
+      for (final s in songs) (id: _newId(), song: s, playlist: null),
     ], next: next);
     await (wasEmpty ? _load(queue) : _replaceOthers(queue));
   }
@@ -254,20 +277,6 @@ class PlaybackController extends Notifier<PlaybackState> {
     await _saveQueue();
   }
 
-  Future<void> setSpeed(double speed) async {
-    await _restored;
-    state = state.copyWith(speed: speed);
-    await _commands.add(() => _player.setSpeed(speed));
-    await _saveQueue();
-  }
-
-  Future<void> setPitch(int semitones) async {
-    await _restored;
-    state = state.copyWith(semitones: semitones);
-    await _commands.add(() => _player.setPitch(semitones.toDouble()));
-    await _saveQueue();
-  }
-
   // Editing the queue
 
   Future<void> setShuffle({required bool on}) async {
@@ -285,6 +294,18 @@ class PlaybackController extends Notifier<PlaybackState> {
   Future<void> removeAt(int index) {
     final queue = state.queue.removeAt(index);
     return index == state.queue.index ? _load(queue) : _replaceOthers(queue);
+  }
+
+  /// What plays right now goes on: its file is already open.
+  Future<void> relink(List<Move> moves) async {
+    await _restored;
+    final songs = {for (final m in moves) m.from.path: m.to};
+    if (!state.queue.entries.any((e) => songs.containsKey(e.song.path))) return;
+    final currentMoved = songs.containsKey(_song?.path);
+    final queue = state.queue.updated(songs);
+    await (currentMoved && !state.playing
+        ? _load(queue, position: _player.position)
+        : _replaceOthers(queue));
   }
 
   /// Leaves only the current song.
@@ -386,7 +407,10 @@ class PlaybackController extends Notifier<PlaybackState> {
     _counted = false;
     _lastPosition = Duration.zero;
     state = state.copyWith(queue: queue);
+    final album = _album;
+    _albumInOrder = album != null && isAlbumInOrder(queue, album);
     _updateGain();
+    _updateSound();
     _prioritizeMeasuring();
   }
 
@@ -470,9 +494,13 @@ class PlaybackController extends Notifier<PlaybackState> {
     final song = _song;
     if (song == null) return;
     final settings = ref.read(settingsProvider).value ?? const Settings();
-    final loudness = ref.read(loudnessProvider).value?.of(song);
     final gain = settings.levelVolume
-        ? loudness?.gainFor(settings.target.lufs) ?? 0
+        ? levelingGain(
+            song,
+            album: _levelsAlbum(settings) ? _album : null,
+            loudness: ref.read(loudnessProvider).value ?? const LoudnessState(),
+            targetLufs: settings.target.lufs,
+          )
         : 0.0;
     if (gain == _gain) return;
     _gain = gain;
@@ -483,13 +511,66 @@ class PlaybackController extends Notifier<PlaybackState> {
     );
   }
 
-  void _prioritizeMeasuring() => ref.read(loudnessProvider.notifier).prioritize(
-    [?_song, for (final e in state.queue.after.take(20)) e.song],
-  );
+  void _updateSound() {
+    final profiles = ref.read(soundProvider).value;
+    if (profiles == null) return;
+    final (target, sound) = profiles.resolve(
+      soundTargets(
+        state.queue.current,
+        library: ref.read(libraryProvider).value,
+        playlists: ref.read(playlistsProvider).value,
+      ),
+    );
+    if (sound != state.sound || target != state.soundTarget) {
+      state = state.copyWith(sound: sound, soundTarget: target);
+    }
+    final before = _sound;
+    _sound = sound;
+    if (sound == before) return;
+    unawaited(
+      _commands
+          .add(() async {
+            if (sound.speed != before?.speed) {
+              await _player.setSpeed(sound.speed);
+            }
+            if (sound.semitones != before?.semitones) {
+              await _player.setPitch(sound.semitones.toDouble());
+            }
+          })
+          .catchError((Object e) => debugPrint('Sound not set: $e')),
+    );
+  }
+
+  List<Song>? get _album => switch ((_song, ref.read(libraryProvider).value)) {
+    (final song?, final library?) => albumSongs(library, song),
+    _ => null,
+  };
+
+  bool _levelsAlbum(Settings settings) => switch (settings.levelingUnit) {
+    .song => false,
+    .album => true,
+    .auto => _albumInOrder,
+  };
+
+  void _prioritizeMeasuring() {
+    final settings = ref.read(settingsProvider).value ?? const Settings();
+    ref.read(loudnessProvider.notifier).prioritize([
+      ?_song,
+      if (_levelsAlbum(settings)) ...?_album,
+      for (final e in state.queue.after.take(20)) e.song,
+    ]);
+  }
 
   // Going on where the user left off
 
   Future<void> _restore() async {
+    try {
+      // First of all: saving the queue drops what older versions kept there.
+      await ref.read(soundProvider.future);
+      await ref.read(playlistsProvider.future);
+    } on Object catch (e) {
+      debugPrint('Playing without own sounds: $e');
+    }
     try {
       final store = await ref.read(documentStoreProvider.future);
       final raw = await store.read(_queueDocument);
@@ -498,10 +579,15 @@ class PlaybackController extends Notifier<PlaybackState> {
       final library = await ref.read(libraryProvider.future);
       final entries = <QueueEntry>[];
       for (final e in json['entries'] as List) {
-        final [id as String, path as String] = e as List;
+        // Older versions did not save the playlist.
+        final [id as String, path as String, ...more] = e as List;
         _lastId = max(_lastId, int.parse(id));
         if (library.byPath[path] case final song?) {
-          entries.add((id: id, song: song));
+          entries.add((
+            id: id,
+            song: song,
+            playlist: more.firstOrNull as String?,
+          ));
         }
       }
       final rawPosition = await store.read(_positionDocument);
@@ -512,12 +598,8 @@ class PlaybackController extends Notifier<PlaybackState> {
       if (!ref.mounted) return;
       state = state.copyWith(
         repeat: PlayerRepeat.values.byName(json['repeat'] as String),
-        speed: (json['speed'] as num).toDouble(),
-        semitones: json['semitones'] as int,
       );
       await _player.setRepeat(state.repeat);
-      await _player.setSpeed(state.speed);
-      await _player.setPitch(state.semitones.toDouble());
       if (entries.isEmpty) return;
       _savedPosition = Duration(
         milliseconds: index < 0 ? 0 : place['ms'] as int,
@@ -540,12 +622,10 @@ class PlaybackController extends Notifier<PlaybackState> {
     _queueDocument,
     () => {
       'entries': [
-        for (final e in state.queue.entries) [e.id, e.song.path],
+        for (final e in state.queue.entries) [e.id, e.song.path, ?e.playlist],
       ],
       'unshuffled': state.queue.unshuffled,
       'repeat': state.repeat.name,
-      'speed': state.speed,
-      'semitones': state.semitones,
     },
   );
 
