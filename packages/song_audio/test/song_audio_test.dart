@@ -3,6 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:song_audio/song_audio.dart';
 
 void main() {
+  test('イコライザーの曲線を、端末の音域に合わせて読む', () {
+    final points = {60.0: 6.0, 240.0: 0.0, 14000.0: -4.0};
+    expect(gainAt(points, 60), 6);
+    expect(gainAt(points, 120), closeTo(3, 1e-9), reason: '1オクターブ上は半分');
+    expect(gainAt(points, 31), 6);
+    expect(gainAt(points, 16000), -4);
+    expect(gainAt(const {}, 100), 0);
+  });
+
   group('音量の調整幅', () {
     test('大きい曲は下げる', () {
       const loud = Loudness(lufs: -8, peakDb: 0);

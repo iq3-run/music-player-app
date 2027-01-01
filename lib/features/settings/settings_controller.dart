@@ -2,6 +2,7 @@ import 'package:app_kit/app_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_player/features/library/library.dart';
+import 'package:music_player/features/sound/equalizer.dart';
 
 /// How loud songs are made. Louder leaves less room to raise quiet songs.
 enum LoudnessTarget {
@@ -32,6 +33,7 @@ class Settings {
     this.levelingUnit = LevelingUnit.auto,
     this.target = LoudnessTarget.standard,
     this.order = SongOrder.title,
+    this.equalizerPresets = const [],
   });
 
   factory fromJson(Map<String, dynamic> json) => Settings(
@@ -43,6 +45,11 @@ class Settings {
     },
     target: LoudnessTarget.values.byName(json['target'] as String),
     order: SongOrder.values.byName(json['order'] as String),
+    equalizerPresets: [
+      for (final p in json['equalizerPresets'] as List? ?? const [])
+        if (p case {'name': final String name, 'gains': final List<dynamic> g})
+          (name: name, gains: g.cast<int>().toList()),
+    ],
   );
 
   final bool levelVolume;
@@ -50,11 +57,17 @@ class Settings {
   final LoudnessTarget target;
   final SongOrder order;
 
+  /// Made by the user.
+  final List<EqualizerPreset> equalizerPresets;
+
   Map<String, Object?> toJson() => {
     'levelVolume': levelVolume,
     'levelingUnit': levelingUnit.name,
     'target': target.name,
     'order': order.name,
+    'equalizerPresets': [
+      for (final p in equalizerPresets) {'name': p.name, 'gains': p.gains},
+    ],
   };
 
   Settings copyWith({
@@ -62,11 +75,13 @@ class Settings {
     LevelingUnit? levelingUnit,
     LoudnessTarget? target,
     SongOrder? order,
+    List<EqualizerPreset>? equalizerPresets,
   }) => Settings(
     levelVolume: levelVolume ?? this.levelVolume,
     levelingUnit: levelingUnit ?? this.levelingUnit,
     target: target ?? this.target,
     order: order ?? this.order,
+    equalizerPresets: equalizerPresets ?? this.equalizerPresets,
   );
 }
 

@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:song_audio/src/equalizer_curve.dart';
+import 'package:song_audio/src/latest_only.dart';
 
 /// Something to play. The id tells entries of the same song apart.
 typedef PlayerItem = ({String id, Uri uri});
@@ -43,6 +45,10 @@ abstract interface class SongPlayer {
   /// its headroom distorts it.
   Future<void> setGain(double db);
 
+  /// Shapes the sound after a curve of Hz to dB; with null, leaves it as it is.
+  /// What it raises needs headroom too, see [setGain].
+  Future<void> setEqualizer(Map<double, double>? curve);
+
   Duration get position;
   Stream<Duration> get positions;
 
@@ -68,8 +74,10 @@ class JustAudioSongPlayer implements SongPlayer {
 
   // ExoPlayer can only lower the volume by itself.
   final _booster = AndroidLoudnessEnhancer();
+  final _equalizer = AndroidEqualizer();
+  late final LatestOnly<Map<double, double>?> _curves = LatestOnly(_applyCurve);
   late final AudioPlayer _player = AudioPlayer(
-    audioPipeline: AudioPipeline(androidAudioEffects: [_booster]),
+    audioPipeline: AudioPipeline(androidAudioEffects: [_equalizer, _booster]),
   );
 
   late final StreamSubscription<void> _stopAtEnd;
@@ -158,6 +166,21 @@ class JustAudioSongPlayer implements SongPlayer {
     } on Object catch (e) {
       // Some devices lack the effect; quiet songs then stay quiet.
       debugPrint('Raising the volume failed: $e');
+    }
+  }
+
+  @override
+  Future<void> setEqualizer(Map<double, double>? curve) async =>
+      // Takes effect once something is loaded: don't wait for it.
+      _curves.add(curve);
+
+  Future<void> _applyCurve(Map<double, double>? curve) async {
+    await _equalizer.setEnabled(curve != null);
+    if (curve == null) return;
+    final device = await _equalizer.parameters;
+    for (final band in device.bands) {
+      final gain = gainAt(curve, band.centerFrequency);
+      await band.setGain(gain.clamp(device.minDecibels, device.maxDecibels));
     }
   }
 

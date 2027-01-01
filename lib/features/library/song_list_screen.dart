@@ -7,7 +7,8 @@ import 'package:music_player/features/library/library.dart';
 import 'package:music_player/features/library/song_tile.dart';
 import 'package:music_player/features/playback/mini_player.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
-import 'package:music_player/features/sound/sound.dart';
+import 'package:music_player/features/sound/equalizer_sheet.dart';
+import 'package:music_player/features/sound/profiles.dart';
 import 'package:music_player/features/sound/sound_sheet.dart';
 import 'package:song_audio/song_audio.dart';
 
@@ -59,17 +60,30 @@ class _AlbumSound extends StatelessWidget {
   final SongGroup album;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'アルバムの速度・ピッチ',
-    icon: const Icon(Icons.tune),
-    onPressed: () => showFormSheet(
-      context,
-      SoundSheet(
-        only: AlbumTarget([for (final s in album.songs) s.path]),
-        title: '「${album.name}」の速度・ピッチ',
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final target = AlbumTarget([for (final s in album.songs) s.path]);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'アルバムの速度・ピッチ',
+          icon: const Icon(Icons.tune),
+          onPressed: () => showFormSheet(
+            context,
+            SoundSheet(only: target, name: album.name),
+          ),
+        ),
+        IconButton(
+          tooltip: 'アルバムのイコライザー',
+          icon: const Icon(Icons.equalizer),
+          onPressed: () => showFormSheet(
+            context,
+            EqualizerSheet(only: target, name: album.name),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class SongList extends ConsumerWidget {

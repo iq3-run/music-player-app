@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_kit/app_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:music_player/core/name_dialog.dart';
 import 'package:music_player/features/discover/similar_screen.dart';
 import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/library/song_list_screen.dart';
@@ -11,15 +12,15 @@ import 'package:music_player/features/playback/mini_player.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playlists/add_songs_screen.dart';
 import 'package:music_player/features/playlists/m3u.dart';
-import 'package:music_player/features/playlists/name_dialog.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/playlists/playlist_files.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
-import 'package:music_player/features/sound/sound.dart';
+import 'package:music_player/features/sound/equalizer_sheet.dart';
+import 'package:music_player/features/sound/profiles.dart';
 import 'package:music_player/features/sound/sound_sheet.dart';
 import 'package:song_audio/song_audio.dart';
 
-enum _Action { rename, sound, similar, export, delete }
+enum _Action { rename, sound, equalizer, similar, export, delete }
 
 class PlaylistScreen extends ConsumerWidget {
   const new(this.id, {super.key});
@@ -37,7 +38,7 @@ class PlaylistScreen extends ConsumerWidget {
     final controller = ref.read(playlistsProvider.notifier);
     switch (action) {
       case .rename:
-        final name = await askPlaylistName(
+        final name = await askName(
           context,
           title: '名前を変える',
           initial: playlist.name,
@@ -47,10 +48,12 @@ class PlaylistScreen extends ConsumerWidget {
       case .sound:
         await showFormSheet(
           context,
-          SoundSheet(
-            only: PlaylistTarget(id),
-            title: '「${playlist.name}」の速度・ピッチ',
-          ),
+          SoundSheet(only: PlaylistTarget(id), name: playlist.name),
+        );
+      case .equalizer:
+        await showFormSheet(
+          context,
+          EqualizerSheet(only: PlaylistTarget(id), name: playlist.name),
         );
       case .similar:
         await Navigator.of(context).push(
@@ -118,6 +121,7 @@ class PlaylistScreen extends ConsumerWidget {
             itemBuilder: (_) => [
               const PopupMenuItem(value: .rename, child: Text('名前を変える')),
               const PopupMenuItem(value: .sound, child: Text('速度・ピッチ')),
+              const PopupMenuItem(value: .equalizer, child: Text('イコライザー')),
               PopupMenuItem(
                 value: .similar,
                 enabled: songs.isNotEmpty,

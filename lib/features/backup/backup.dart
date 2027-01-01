@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
+import 'package:music_player/features/sound/equalizer.dart';
 import 'package:music_player/features/sound/sound.dart';
 import 'package:song_audio/song_audio.dart';
 
@@ -31,6 +32,7 @@ class Backup {
     required this.settings,
     required this.songs,
     this.sound,
+    this.equalizer,
   });
 
   /// Throws a [BackupException] unless all of it can be read.
@@ -61,7 +63,17 @@ class Backup {
         settings: Settings.fromJson(json['settings'] as Map<String, dynamic>),
         sound: switch (json['sound']) {
           null => null,
-          final sound => SoundProfiles.fromJson(sound as Map<String, dynamic>),
+          final sound => SoundProfiles.fromJson(
+            sound as Map<String, dynamic>,
+            Sound.fromJson,
+          ),
+        },
+        equalizer: switch (json['equalizer']) {
+          null => null,
+          final equalizer => EqualizerProfiles.fromJson(
+            equalizer as Map<String, dynamic>,
+            Equalizer.fromJson,
+          ),
         },
         songs: [
           for (final s in json['songs'] as List)
@@ -78,8 +90,9 @@ class Backup {
   final PlayHistory history;
   final Settings settings;
 
-  /// Null in backups of older versions, which did not have it.
+  /// Null in backups of older versions, which did not have them.
   final SoundProfiles? sound;
+  final EqualizerProfiles? equalizer;
 
   /// Those that the rest refers to, to find them again on another device.
   final List<Song> songs;
@@ -92,7 +105,8 @@ class Backup {
       'playlists': playlists.toJson(),
       'plays': [for (final p in history.plays) playToJson(p)],
       'settings': settings.toJson(),
-      'sound': ?sound?.toJson(),
+      'sound': ?sound?.toJson((s) => s.toJson()),
+      'equalizer': ?equalizer?.toJson((e) => e.toJson()),
       'songs': [for (final s in songs) s.toJson()],
     }),
   );

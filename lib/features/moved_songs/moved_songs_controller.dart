@@ -6,6 +6,7 @@ import 'package:music_player/features/moved_songs/moves.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
+import 'package:music_player/features/sound/equalizer_controller.dart';
 import 'package:music_player/features/sound/sound_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
@@ -91,7 +92,9 @@ class MissingSongsController extends DocumentNotifier<List<Song>> {
     final playlists = await ref.read(playlistsProvider.future);
     final history = await ref.read(playHistoryProvider.future);
     final sound = await ref.read(soundProvider.future);
+    final equalizer = await ref.read(equalizerProvider.future);
     return sound.songs.containsKey(song.path) ||
+        equalizer.songs.containsKey(song.path) ||
         playlists.favorites.contains(song.path) ||
         playlists.all.any((p) => p.paths.contains(song.path)) ||
         history.plays.any((p) => p.path == song.path);
@@ -116,6 +119,7 @@ class MissingSongsController extends DocumentNotifier<List<Song>> {
     await ref.read(playHistoryProvider.notifier).relink(moves);
     await ref.read(loudnessProvider.notifier).relink(moves);
     await ref.read(soundProvider.notifier).relink(moves);
+    await ref.read(equalizerProvider.notifier).relink(moves);
     await ref.read(playbackProvider.notifier).relink(moves);
   }
 }
@@ -135,7 +139,7 @@ class FollowedMoves extends Notifier<List<Move>> {
 }
 
 /// Missing songs that the user has to decide about. Songs that are in no
-/// playlist and have no sound of their own are not worth a question.
+/// playlist and have no settings of their own are not worth a question.
 final unsureMovesProvider =
     Provider<List<({Song missing, List<Song> candidates})>>((ref) {
       final missing = ref.watch(missingSongsProvider).value ?? const [];
@@ -148,6 +152,7 @@ final unsureMovesProvider =
         ...playlists.favorites,
         for (final p in playlists.all) ...p.paths,
         ...?ref.watch(soundProvider).value?.songs.keys,
+        ...?ref.watch(equalizerProvider).value?.songs.keys,
       };
       return findCandidates(
         missing.where((s) => wanted.contains(s.path)),
