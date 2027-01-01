@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:song_audio/song_audio.dart';
 
@@ -10,7 +12,7 @@ enum SongOrder {
   final String label;
 }
 
-/// Songs that belong together: an album, or an artist's songs.
+/// Songs that belong together, such as an album.
 @immutable
 class SongGroup {
   const new({
@@ -26,8 +28,8 @@ class SongGroup {
   /// Never empty.
   final List<Song> songs;
 
-  /// False for an artist, and for loose songs that Android files as an album
-  /// because they share a folder.
+  /// False for artists and the like, and for loose songs that Android files
+  /// as an album because they share a folder.
   bool get isAlbum => fromAlbumTag && songs.any((s) => s.isOnAlbum);
   final bool fromAlbumTag;
 }
@@ -61,6 +63,27 @@ class Library {
     name: (s) => s.artist!,
     subtitle: (songs) => '${songs.length}曲',
     inside: (s) => [s.album ?? '', s.track ?? 0, s.title],
+  );
+
+  /// Tags differ in case from one shop to the next.
+  late final List<SongGroup> genres = _groups(
+    (s) => s.genre == null ? null : _plain(s.genre!),
+    name: (s) => s.genre!,
+    subtitle: (songs) => '${songs.length}曲',
+    inside: (s) => [s.artist ?? '\uffff', s.album ?? '', s.track ?? 0, s.title],
+  );
+
+  /// Only those with songs right inside, in the order of the files' names.
+  late final List<SongGroup> folders = _groups(
+    (s) => _folderOf(s.path),
+    name: (s) => _readable(s.path).last,
+    subtitle: (songs) => [
+      if (_readable(songs.first.path) case [...final parents, _]
+          when parents.isNotEmpty)
+        parents.join('/'),
+      '${songs.length}曲',
+    ].join('・'),
+    inside: (s) => [_numbersPadded(s.path)],
   );
 
   List<Song> ordered(SongOrder order) => switch (order) {
@@ -99,17 +122,50 @@ class Library {
     for (final s in songs) {
       if (key(s) case final k?) (groups[k] ??= []).add(s);
     }
+    final byName = groups.entries.toList()
+      ..sort((a, b) {
+        final order = _plain(name(a.value.first))
+            .compareTo(_plain(name(b.value.first)));
+        return order != 0 ? order : a.key.compareTo(b.key);
+      });
     return [
-      for (final group in groups.values)
+      for (final MapEntry(value: group) in byName)
         SongGroup(
           name: name(group.first),
           subtitle: subtitle(group),
           songs: _sorted(group, inside),
           fromAlbumTag: fromAlbumTag,
         ),
-    ]..sort((a, b) => _plain(a.name).compareTo(_plain(b.name)));
+    ];
   }
 }
+
+String _folderOf(String path) =>
+    path.substring(0, max(0, path.lastIndexOf('/')));
+
+/// The folders down to the file at [path], with the storage it is on named as
+/// people know it. Never empty.
+List<String> _readable(String path) {
+  final folder = _folderOf(path);
+  final storage = RegExp(r'^/storage/(emulated/\d+|[^/]+)').firstMatch(folder);
+  final parts = folder
+      .substring(storage?.end ?? 0)
+      .split('/')
+      .where((p) => p.isNotEmpty);
+  final isInternal = storage?[1]!.startsWith('emulated/') ?? true;
+  return [
+    if (!isInternal)
+      'SDカード'
+    else if (parts.isEmpty)
+      if (storage == null) '/' else '内部ストレージ',
+    ...parts,
+  ];
+}
+
+/// Puts "2" before "10".
+String _numbersPadded(String text) =>
+    _plain(text)
+        .replaceAllMapped(RegExp(r'\d+'), (m) => m[0]!.padLeft(12, '0'));
 
 List<Song> _sorted(
   Iterable<Song> songs,

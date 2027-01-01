@@ -146,6 +146,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
+  testWidgets('ジャンルとフォルダーから曲を探して再生できる', (tester) async {
+    final app = await _open(
+      tester,
+      device: FakeDevice([
+        song('朝', genre: 'Jazz', folder: '/storage/emulated/0/Music/早起き'),
+        song('昼', folder: '/storage/emulated/0/Music/早起き'),
+        song('夜', genre: 'Rock', folder: '/storage/emulated/0/Music'),
+      ]),
+    );
+    await tester.tapAndWait(find.text('ジャンル'));
+    await tester.tapAndWait(find.text('Jazz'));
+    await tester.tapAndWait(find.text('朝'));
+    expect(app.player.titles, ['朝']);
+
+    await tester.tapAndWait(find.byType(BackButton));
+    await tester.tapAndWait(find.byType(BackButton));
+    await tester.tapAndWait(find.text('フォルダー'));
+    expect(find.text('Music・2曲'), findsOneWidget);
+    await tester.tapAndWait(find.text('早起き'));
+    await tester.tapAndWait(find.text('昼'));
+    expect(app.player.titles, unorderedEquals(['朝', '昼']));
+  });
+
+  testWidgets('ジャンルのタグがなければ、そう伝える', (tester) async {
+    await _open(tester);
+    await tester.tapAndWait(find.text('ジャンル'));
+    expect(find.textContaining('ジャンルがありません'), findsOneWidget);
+  });
+
   testWidgets('曲をプレイリストに入れて、書き出せる', (tester) async {
     final app = await _open(tester);
     await tester.tapAndWait(find.byTooltip('「夜」のメニュー'));
