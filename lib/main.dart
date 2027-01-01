@@ -21,6 +21,10 @@ Future<void> main() async {
       androidNotificationChannelName: '再生中の曲',
       androidNotificationIcon: 'drawable/ic_notification',
       androidNotificationOngoing: true,
+      androidBrowsableRootExtras: {
+        AndroidContentStyle.supportedKey: true,
+        'android.media.browse.SEARCH_SUPPORTED': true,
+      },
     ),
   );
   // After the service, which playing from a widget needs.

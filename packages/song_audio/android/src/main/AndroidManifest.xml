@@ -3,4 +3,11 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
+    <application>
+        <!-- Open to others, because Android Auto shows the covers itself. -->
+        <provider
+            android:name=".ArtworkProvider"
+            android:authorities="com.iq3run.song_audio.artwork"
+            android:exported="true"/>
+    </application>
 </manifest>
