@@ -6,6 +6,7 @@ import 'package:music_player/features/moved_songs/moves.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
+import 'package:music_player/features/sound/sound_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
 /// Songs that were there once. A moved song can turn up only after a later
@@ -96,6 +97,7 @@ class MissingSongsController extends DocumentNotifier<List<Song>> {
     await ref.read(playlistsProvider.notifier).relink(moves);
     await ref.read(playHistoryProvider.notifier).relink(moves);
     await ref.read(loudnessProvider.notifier).relink(moves);
+    await ref.read(soundProvider.notifier).relink(moves);
     await ref.read(playbackProvider.notifier).relink(moves);
   }
 }
@@ -115,7 +117,7 @@ class FollowedMoves extends Notifier<List<Move>> {
 }
 
 /// Missing songs that the user has to decide about. Songs that are in no
-/// playlist are not worth a question.
+/// playlist and have no sound of their own are not worth a question.
 final unsureMovesProvider =
     Provider<List<({Song missing, List<Song> candidates})>>((ref) {
       final missing = ref.watch(missingSongsProvider).value ?? const [];
@@ -127,6 +129,7 @@ final unsureMovesProvider =
       final wanted = {
         ...playlists.favorites,
         for (final p in playlists.all) ...p.paths,
+        ...?ref.watch(soundProvider).value?.songs.keys,
       };
       return findCandidates(
         missing.where((s) => wanted.contains(s.path)),

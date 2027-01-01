@@ -404,6 +404,38 @@ void main() {
     });
   });
 
+  testWidgets('再生中の曲だけの速度を決めて、消せる', (tester) async {
+    final app = await _open(tester);
+    await tester.openPlayer();
+    await tester.tapAndWait(find.text('速度・ピッチ'));
+    await tester.tapAndWait(find.text('この曲'));
+    await tester.tapAndWait(find.byTooltip('速度を上げる'));
+    expect(app.player.speed, closeTo(1.05, 1e-9));
+    await tester.tapAndWait(find.text('全体'));
+    expect(find.text('今は「この曲」の設定で再生しています。'), findsOneWidget);
+    await tester.tapAndWait(find.byTooltip('速度を下げる'));
+    expect(app.player.speed, closeTo(1.05, 1e-9));
+    await tester.tapAndWait(find.text('この曲（設定あり）'));
+    await tester.tapAndWait(find.text('この曲の設定を消す'));
+    expect(app.player.speed, closeTo(0.95, 1e-9));
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('0.95倍 ±0'), findsOneWidget);
+  });
+
+  testWidgets('アルバムの画面から、アルバムの速度を決められる', (tester) async {
+    final app = await _open(tester);
+    await tester.tapAndWait(find.text('アルバム'));
+    await tester.tapAndWait(find.text('一日'));
+    await tester.tapAndWait(find.byTooltip('アルバムの速度・ピッチ'));
+    await tester.tapAndWait(find.byTooltip('速度を上げる'));
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(app.player.speed, 1);
+    await tester.tapAndWait(find.text('昼'));
+    expect(app.player.speed, closeTo(1.05, 1e-9));
+  });
+
   testWidgets('音量の揃え方を選べる', (tester) async {
     final app = await _open(tester);
     await tester.tapAndWait(find.byTooltip('設定'));

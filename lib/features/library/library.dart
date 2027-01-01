@@ -13,13 +13,23 @@ enum SongOrder {
 /// Songs that belong together: an album, or an artist's songs.
 @immutable
 class SongGroup {
-  const new({required this.name, required this.songs, this.subtitle});
+  const new({
+    required this.name,
+    required this.songs,
+    this.subtitle,
+    this.fromAlbumTag = false,
+  });
 
   final String name;
   final String? subtitle;
 
   /// Never empty.
   final List<Song> songs;
+
+  /// False for an artist, and for loose songs that Android files as an album
+  /// because they share a folder.
+  bool get isAlbum => fromAlbumTag && songs.any((s) => s.isOnAlbum);
+  final bool fromAlbumTag;
 }
 
 @immutable
@@ -43,6 +53,7 @@ class Library {
       return artists.length > 1 ? 'いろいろなアーティスト' : artists.firstOrNull;
     },
     inside: (s) => [s.track ?? 0, s.title],
+    fromAlbumTag: true,
   );
 
   late final List<SongGroup> artists = _groups(
@@ -82,6 +93,7 @@ class Library {
     required String Function(Song) name,
     required String? Function(List<Song>) subtitle,
     required List<Comparable<Object>> Function(Song) inside,
+    bool fromAlbumTag = false,
   }) {
     final groups = <String, List<Song>>{};
     for (final s in songs) {
@@ -93,6 +105,7 @@ class Library {
           name: name(group.first),
           subtitle: subtitle(group),
           songs: _sorted(group, inside),
+          fromAlbumTag: fromAlbumTag,
         ),
     ]..sort((a, b) => _plain(a.name).compareTo(_plain(b.name)));
   }

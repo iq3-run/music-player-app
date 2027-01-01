@@ -63,7 +63,7 @@ class MusicAudioHandler extends BaseAudioHandler {
           : AudioProcessingState.ready,
       playing: state.playing,
       updatePosition: _container.read(songPlayerProvider).position,
-      speed: state.speed,
+      speed: state.sound.speed,
       queueIndex: state.queue.index,
     ),
   );

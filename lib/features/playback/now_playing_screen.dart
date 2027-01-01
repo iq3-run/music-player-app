@@ -8,8 +8,9 @@ import 'package:music_player/features/playback/gesture_artwork.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playback/queue_screen.dart';
 import 'package:music_player/features/playback/sleep_sheet.dart';
-import 'package:music_player/features/playback/sound_sheet.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
+import 'package:music_player/features/sound/sound.dart';
+import 'package:music_player/features/sound/sound_sheet.dart';
 import 'package:song_audio/song_audio.dart';
 
 class NowPlayingScreen extends ConsumerStatefulWidget {
@@ -270,7 +271,8 @@ class _Extras extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final changed = state.speed != 1 || state.semitones != 0;
+    final sound = state.sound;
+    final own = state.soundTarget is! GeneralTarget;
     final sleeping = state.sleepAt != null || state.sleepAfterSong;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
@@ -281,9 +283,10 @@ class _Extras extends StatelessWidget {
             onPressed: () => showFormSheet(context, const SoundSheet()),
             icon: const Icon(Icons.tune),
             label: Text(
-              changed
-                  ? '${formatSpeed(state.speed)} '
-                        '${formatSemitones(state.semitones)}'
+              own || sound != const Sound()
+                  ? '${formatSpeed(sound.speed)} '
+                        '${formatSemitones(sound.semitones)}'
+                        '${own ? '（${state.soundTarget.label}）' : ''}'
                   : '速度・ピッチ',
             ),
           ),

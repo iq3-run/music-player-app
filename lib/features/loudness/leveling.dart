@@ -7,11 +7,8 @@ import 'package:song_audio/song_audio.dart';
 
 /// The songs that [song] makes an album with, in their order. Null if it
 /// belongs to none: Android also files songs without tags under their folder.
-List<Song>? albumSongs(Library library, Song song) {
-  if (song.albumId == null || song.album == null) return null;
-  if (song.isAlbumFromFolder && song.track == null) return null;
-  return library.albumOf(song)?.songs;
-}
+List<Song>? albumSongs(Library library, Song song) =>
+    song.isOnAlbum ? library.albumOf(song)?.songs : null;
 
 /// Whether the current song plays next to its neighbour on the album, as it
 /// does when the user listens to the album or a part of it.

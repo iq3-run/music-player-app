@@ -66,6 +66,11 @@ class Song {
   /// Android files songs without an album tag under their folder's name.
   bool get isAlbumFromFolder => album != null && album == _folder;
 
+  /// Whether the album tag can be trusted. It can name the folder by chance,
+  /// but then the song usually has a number.
+  bool get isOnAlbum =>
+      albumId != null && album != null && (!isAlbumFromFolder || track != null);
+
   /// Songs with the same key share one cover picture. Songs that only share
   /// a folder have nothing to do with each other.
   String get artworkKey =>

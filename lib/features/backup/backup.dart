@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
+import 'package:music_player/features/sound/sound.dart';
 import 'package:song_audio/song_audio.dart';
 
 /// Not a backup, or one that this version of the app can't read. The message
@@ -29,6 +30,7 @@ class Backup {
     required this.history,
     required this.settings,
     required this.songs,
+    this.sound,
   });
 
   /// Throws a [BackupException] unless all of it can be read.
@@ -57,6 +59,10 @@ class Backup {
             playFromJson(p as Map<String, dynamic>),
         ]),
         settings: Settings.fromJson(json['settings'] as Map<String, dynamic>),
+        sound: switch (json['sound']) {
+          null => null,
+          final sound => SoundProfiles.fromJson(sound as Map<String, dynamic>),
+        },
         songs: [
           for (final s in json['songs'] as List)
             Song.fromJson(s as Map<String, dynamic>),
@@ -72,6 +78,9 @@ class Backup {
   final PlayHistory history;
   final Settings settings;
 
+  /// Null in backups of older versions, which did not have it.
+  final SoundProfiles? sound;
+
   /// Those that the rest refers to, to find them again on another device.
   final List<Song> songs;
 
@@ -83,6 +92,7 @@ class Backup {
       'playlists': playlists.toJson(),
       'plays': [for (final p in history.plays) playToJson(p)],
       'settings': settings.toJson(),
+      'sound': ?sound?.toJson(),
       'songs': [for (final s in songs) s.toJson()],
     }),
   );
