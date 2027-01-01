@@ -42,6 +42,20 @@ void main() {
       expect(store.documents['counter.json'], '{broken');
     });
 
+    test('置き換えは、読めない記録にもでき、元の内容に戻せる', () async {
+      final store = MemoryDocumentStore();
+      final container = _container(store);
+      final counter = container.read(_counterProvider.notifier);
+      await counter.replaceRaw('{broken');
+      await expectLater(counter.increment(), throwsFormatException);
+      await counter.replace(7);
+      await counter.increment();
+      expect(await container.read(_counterProvider.future), 8);
+      await counter.replaceRaw(null);
+      expect(store.documents, isEmpty);
+      expect(await container.read(_counterProvider.future), 0);
+    });
+
     test('保存に失敗したら値を変えず、次の変更は受け付ける', () async {
       final store = MemoryDocumentStore()..failWrites = true;
       final container = _container(store);

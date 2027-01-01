@@ -60,9 +60,11 @@ bool _isAlike(Song a, Song b) =>
 
 bool _isSameFile(Song a, Song b) =>
     _isAlike(a, b) &&
-    a.duration == b.duration &&
-    // Scans by older versions of the app don't tell the size.
-    (a.size == 0 || b.size == 0 || a.size == b.size) &&
+    // Scans by older versions of the app don't tell the size. If it is the
+    // same, versions of Android may still disagree a little on the length.
+    (a.size == 0 || b.size == 0
+        ? a.duration == b.duration
+        : a.size == b.size) &&
     // Recordings of a fixed length can have the same size by chance.
     (a.title == b.title || a.modifiedAt == b.modifiedAt);
 

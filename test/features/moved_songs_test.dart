@@ -45,11 +45,23 @@ void main() {
             album: '春',
             size: 100,
             folder: '/c',
-            duration: const Duration(minutes: 4, milliseconds: 1),
+            duration: const Duration(minutes: 4, seconds: 2),
           ),
         ]),
         isEmpty,
       );
+    });
+
+    test('大きさが同じなら、長さのわずかな違いは気にしない', () {
+      final other = song(
+        '朝',
+        artist: '花',
+        album: '春',
+        size: 100,
+        folder: '/new',
+        duration: const Duration(minutes: 4, milliseconds: 26),
+      );
+      expect(found(old, [other]), ['/new/朝.mp3']);
     });
 
     test('大きさを記録していない以前のデータでも、移した曲は見つける', () {

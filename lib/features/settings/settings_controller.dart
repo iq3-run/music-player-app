@@ -22,9 +22,21 @@ class Settings {
     this.order = SongOrder.title,
   });
 
+  factory fromJson(Map<String, dynamic> json) => Settings(
+    levelVolume: json['levelVolume'] as bool,
+    target: LoudnessTarget.values.byName(json['target'] as String),
+    order: SongOrder.values.byName(json['order'] as String),
+  );
+
   final bool levelVolume;
   final LoudnessTarget target;
   final SongOrder order;
+
+  Map<String, Object?> toJson() => {
+    'levelVolume': levelVolume,
+    'target': target.name,
+    'order': order.name,
+  };
 
   Settings copyWith({
     bool? levelVolume,
@@ -49,21 +61,11 @@ class SettingsController extends DocumentNotifier<Settings> {
   Settings get initialValue => const Settings();
 
   @override
-  Settings decode(Object? json) {
-    final map = json! as Map<String, dynamic>;
-    return Settings(
-      levelVolume: map['levelVolume'] as bool,
-      target: LoudnessTarget.values.byName(map['target'] as String),
-      order: SongOrder.values.byName(map['order'] as String),
-    );
-  }
+  Settings decode(Object? json) =>
+      Settings.fromJson(json! as Map<String, dynamic>);
 
   @override
-  Object? encode(Settings value) => {
-    'levelVolume': value.levelVolume,
-    'target': value.target.name,
-    'order': value.order.name,
-  };
+  Object? encode(Settings value) => value.toJson();
 
   Future<void> edit(Settings Function(Settings) change) => mutate(change);
 }

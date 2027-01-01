@@ -13,7 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 abstract class DocumentNotifier<T> extends AsyncNotifier<T> {
   final SerialQueue _queue = SerialQueue();
 
-  @protected
   String get documentName;
 
   @protected
@@ -40,6 +39,27 @@ abstract class DocumentNotifier<T> extends AsyncNotifier<T> {
     final store = await ref.read(documentStoreProvider.future);
     await store.write(documentName, jsonEncode(encode(updated)));
     if (ref.mounted) state = AsyncData(updated);
+  });
+
+  /// Unlike [mutate], also works if the document can't be read. Only for when
+  /// the user has agreed to lose what is there.
+  Future<void> replace(T value) => replaceRaw(jsonEncode(encode(value)));
+
+  /// Puts back what the document said before; null if there was none.
+  Future<void> replaceRaw(String? content) => _queue.add(() async {
+    try {
+      await future;
+    } on Object {
+      // Its end still has to be waited for, or it would win.
+    }
+    final store = await ref.read(documentStoreProvider.future);
+    await (content == null
+        ? store.delete(documentName)
+        : store.write(documentName, content));
+    final value = await AsyncValue.guard(
+      () async => content == null ? initialValue : decode(jsonDecode(content)),
+    );
+    if (ref.mounted) state = value;
   });
 }
 

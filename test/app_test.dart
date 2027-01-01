@@ -404,6 +404,51 @@ void main() {
     });
   });
 
+  testWidgets('バックアップを保存し、確認のうえで復元できる', (tester) async {
+    final app = await _open(tester);
+    Future<void> favorite(String tooltip) async {
+      await tester.tapAndWait(find.text('夜').last);
+      await tester.tapAndWait(find.byTooltip(tooltip));
+      await tester.tapAndWait(find.byType(CloseButton));
+    }
+
+    Future<void> openBackup() async {
+      await tester.tapAndWait(find.byTooltip('設定'));
+      await tester.scrollUntilVisible(find.text('バックアップから復元'), 100);
+      await tester.pumpAndSettle();
+    }
+
+    List<Object?> favorites() =>
+        (jsonDecode(app.store.documents['playlists.json']!) as Map)['favorites']
+            as List;
+
+    await tester.tapAndWait(find.text('夜'));
+    await favorite('お気に入りに追加');
+    await openBackup();
+    await tester.tapAndWait(find.text('バックアップを保存'));
+    expect(find.text('バックアップを保存しました'), findsOneWidget);
+    final file = app.files.saved['音楽帖_2027-01-05.json']!;
+    await tester.tapAndWait(find.byType(BackButton));
+    await favorite('お気に入りから外す');
+    expect(favorites(), isEmpty);
+
+    await openBackup();
+    app.files.picked = (name: 'x.json', bytes: utf8.encode('{}'));
+    await tester.tapAndWait(find.text('バックアップから復元'));
+    expect(find.textContaining('音楽帖のバックアップではない'), findsOneWidget);
+
+    app.files.picked = (name: 'x.json', bytes: file);
+    await tester.tapAndWait(find.text('バックアップから復元'));
+    expect(find.textContaining('お気に入り 1曲'), findsOneWidget);
+    await tester.tapAndWait(find.text('やめる'));
+    expect(favorites(), isEmpty);
+    await tester.tapAndWait(find.text('バックアップから復元'));
+    await tester.tapAndWait(find.text('置き換える'));
+    expect(favorites(), ['/music/夜.mp3']);
+    await tester.tapAndWait(find.text('元に戻す'));
+    expect(favorites(), isEmpty);
+  });
+
   for (final (name, size, scale) in [
     ('横向き', const Size(740, 360), 1.0),
     ('小さい画面で文字が大きい', const Size(320, 640), 1.5),

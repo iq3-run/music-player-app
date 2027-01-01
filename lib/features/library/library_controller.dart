@@ -26,6 +26,13 @@ class LibraryController extends AsyncNotifier<Library> {
   /// The last scan as saved, even while the app may not read the music. Null
   /// if there is none.
   List<Song>? _scanned;
+  List<Song> get scanned => _scanned ?? const [];
+
+  /// Runs [work] while no scan can change what belongs to the songs.
+  Future<T> exclusively<T>(Future<T> Function() work) => _queue.add(() async {
+    await future;
+    return await work();
+  });
 
   /// Starts from the last scan, so that there is something to play at once,
   /// even if a headset started the app without a screen.
@@ -76,13 +83,11 @@ class LibraryController extends AsyncNotifier<Library> {
       return true;
     }
     try {
-      if (scanned != null) {
-        // Before the library changes, so that no playlist loses a song that
-        // was only moved.
-        await ref
-            .read(missingSongsProvider.notifier)
-            .follow(before: scanned, after: after.songs);
-      }
+      // Before the library changes, so that no playlist loses a song that was
+      // only moved. At the very first scan, a backup may already be waiting.
+      await ref
+          .read(missingSongsProvider.notifier)
+          .follow(before: scanned ?? const [], after: after.songs);
     } on Object catch (e) {
       // Without saving this scan, the next one tries again.
       debugPrint('Following moved songs failed: $e');

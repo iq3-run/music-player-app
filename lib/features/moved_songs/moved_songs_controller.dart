@@ -60,6 +60,25 @@ class MissingSongsController extends DocumentNotifier<List<Song>> {
     }
   }
 
+  /// Makes the records of a backup fit this device, which has the [present]
+  /// songs. Returns how many of the backup's [songs] were not found.
+  Future<int> takeOver(List<Song> songs, {required List<Song> present}) async {
+    final paths = {for (final s in present) s.path};
+    final missing = [
+      for (final s in songs)
+        if (!paths.contains(s.path)) s,
+    ];
+    final moves = findMoves(missing, present);
+    if (moves.isNotEmpty) await _relink(moves);
+    final found = {for (final m in moves) m.from.path};
+    final left = [
+      for (final s in missing)
+        if (!found.contains(s.path)) s,
+    ];
+    await replace(left);
+    return left.length;
+  }
+
   /// The user says that [missing] is now [found].
   Future<void> link(Song missing, Song found) async {
     await _relink([(from: missing, to: found)]);

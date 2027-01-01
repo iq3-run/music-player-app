@@ -15,22 +15,11 @@ class PlaylistsController extends DocumentNotifier<Playlists> {
   Playlists get initialValue => const Playlists();
 
   @override
-  Playlists decode(Object? json) {
-    final map = json! as Map<String, dynamic>;
-    return Playlists(
-      all: [
-        for (final p in map['playlists'] as List)
-          Playlist.fromJson(p as Map<String, dynamic>),
-      ],
-      favorites: (map['favorites'] as List).cast<String>(),
-    );
-  }
+  Playlists decode(Object? json) =>
+      Playlists.fromJson(json! as Map<String, dynamic>);
 
   @override
-  Object? encode(Playlists value) => {
-    'playlists': [for (final p in value.all) p.toJson()],
-    'favorites': value.favorites,
-  };
+  Object? encode(Playlists value) => value.toJson();
 
   Future<void> create(String name, [List<String> paths = const []]) {
     final id = '${ref.read(clockProvider)().microsecondsSinceEpoch}';
