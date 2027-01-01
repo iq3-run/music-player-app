@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:app_kit/app_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:music_player/features/library/artwork.dart';
+import 'package:music_player/features/library/group_list.dart';
 import 'package:music_player/features/library/library.dart';
 import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/library/search_screen.dart';
@@ -91,11 +91,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 Expanded(
                   child: switch (_tab) {
                     0 => _SongsTab(library),
-                    1 => _GroupsTab(
+                    1 => GroupList(
                       library.albums,
                       key: const ValueKey('albums'),
                     ),
-                    2 => _GroupsTab(
+                    2 => GroupList(
                       library.artists,
                       key: const ValueKey('artists'),
                     ),
@@ -168,11 +168,32 @@ class _SongsTab extends ConsumerWidget {
         songs: songs,
         header: Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(
-            spacing: 12,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
             children: [
-              Expanded(child: PlayButtons(songs)),
-              Text('${songs.length}曲'),
+              Row(
+                spacing: 12,
+                children: [
+                  Expanded(child: PlayButtons(songs)),
+                  Text('${songs.length}曲'),
+                ],
+              ),
+              const Wrap(
+                spacing: 8,
+                children: [
+                  _GroupsChip(
+                    'ジャンル',
+                    icon: Icons.category_outlined,
+                    screen: GroupsScreen.genres(),
+                  ),
+                  _GroupsChip(
+                    'フォルダー',
+                    icon: Icons.folder_outlined,
+                    screen: GroupsScreen.folders(),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -181,41 +202,21 @@ class _SongsTab extends ConsumerWidget {
   }
 }
 
-class _GroupsTab extends StatelessWidget {
-  const new(this.groups, {super.key});
+class _GroupsChip extends StatelessWidget {
+  const new(this.label, {required this.icon, required this.screen});
 
-  final List<SongGroup> groups;
+  final String label;
+  final IconData icon;
+  final Widget screen;
 
   @override
-  Widget build(BuildContext context) => groups.isEmpty
-      ? const Center(child: Text('曲のタグに情報がありません。'))
-      : ListView.builder(
-          padding: const EdgeInsets.only(bottom: 24),
-          itemCount: groups.length,
-          itemBuilder: (context, i) {
-            final group = groups[i];
-            return ListTile(
-              leading: Artwork(group.songs.first, size: 56),
-              title: Text(
-                group.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: group.subtitle == null
-                  ? null
-                  : Text(
-                      group.subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SongListScreen.group(group),
-                ),
-              ),
-            );
-          },
-        );
+  Widget build(BuildContext context) => ActionChip(
+    avatar: Icon(icon),
+    label: Text(label),
+    onPressed: () =>
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => screen)),
+  );
 }
 
 class _NoSongs extends ConsumerStatefulWidget {

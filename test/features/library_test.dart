@@ -44,6 +44,56 @@ void main() {
     });
   });
 
+  group('ジャンルとフォルダー', () {
+    test('ジャンルは、大文字と小文字、全角と半角が違ってもまとめる', () {
+      final library = Library([
+        song('1', artist: 'B', genre: 'Rock'),
+        song('2', artist: 'A', genre: 'ＲＯＣＫ'),
+        song('3', genre: 'Jazz'),
+        song('4'),
+      ]);
+      expect(library.genres.map((g) => g.name), ['Jazz', 'Rock']);
+      expect(_titles(library.genres.last.songs), ['2', '1']);
+    });
+
+    List<(String, String?)> folders(List<Song> songs) => [
+      for (final f in Library(songs).folders) (f.name, f.subtitle),
+    ];
+
+    test('フォルダーは、同じ名前でも場所ごとに分ける', () {
+      expect(
+        folders([
+          song('a', folder: '/storage/emulated/0/Music/花/CD1'),
+          song('b', folder: '/storage/emulated/0/Music/月/CD1'),
+          song('c', folder: '/storage/emulated/0/Music'),
+        ]),
+        [('CD1', 'Music/月・1曲'), ('CD1', 'Music/花・1曲'), ('Music', '1曲')],
+      );
+    });
+
+    test('端末とSDカードの直下は、分かる名前にする', () {
+      expect(
+        folders([
+          song('a', folder: '/storage/emulated/0'),
+          song('b', folder: '/storage/12AB-34CD'),
+          song('c', folder: '/storage/12AB-34CD/Music'),
+          song('d', folder: ''),
+        ]),
+        unorderedEquals([
+          ('内部ストレージ', '1曲'),
+          ('SDカード', '1曲'),
+          ('Music', 'SDカード・1曲'),
+          ('/', '1曲'),
+        ]),
+      );
+    });
+
+    test('フォルダーの曲は、ファイル名の番号順に並べる', () {
+      final library = Library([song('10 終'), song('2 中'), song('1 始')]);
+      expect(_titles(library.folders.single.songs), ['1 始', '2 中', '10 終']);
+    });
+  });
+
   group('M3U', () {
     final library = Library([
       song('01', artist: 'A', folder: '/storage/emulated/0/Music/X'),
