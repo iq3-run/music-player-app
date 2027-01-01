@@ -24,12 +24,27 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             const SectionTitle('音量'),
             SwitchListTile(
-              title: const Text('曲ごとの音量を揃える'),
+              title: const Text('音量を揃える'),
               subtitle: const Text('曲を分析して、同じくらいの大きさに聞こえるように調整します。'),
               value: settings.levelVolume,
               onChanged: (on) => edit((s) => s.copyWith(levelVolume: on)),
             ),
             if (settings.levelVolume) ...[
+              RadioGroup<LevelingUnit>(
+                groupValue: settings.levelingUnit,
+                onChanged: (unit) =>
+                    edit((s) => s.copyWith(levelingUnit: unit)),
+                child: Column(
+                  children: [
+                    for (final unit in LevelingUnit.values)
+                      RadioListTile(
+                        value: unit,
+                        title: Text(unit.label),
+                        subtitle: Text(unit.description),
+                      ),
+                  ],
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,

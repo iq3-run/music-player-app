@@ -6,6 +6,7 @@ import 'package:app_kit/app_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_player/features/library/library_controller.dart';
+import 'package:music_player/features/loudness/leveling.dart';
 import 'package:music_player/features/loudness/loudness_controller.dart';
 import 'package:music_player/features/moved_songs/moves.dart';
 import 'package:music_player/features/playback/play_history.dart';
@@ -108,6 +109,10 @@ class PlaybackController extends Notifier<PlaybackState> {
   String? _reportedId;
 
   double? _gain;
+
+  /// Decided when a song starts: editing the queue must not change the volume
+  /// in the middle of it.
+  bool _albumInOrder = false;
   Timer? _sleepTimer;
   Duration _savedPosition = Duration.zero;
   Duration _lastPosition = Duration.zero;
@@ -399,6 +404,8 @@ class PlaybackController extends Notifier<PlaybackState> {
     _counted = false;
     _lastPosition = Duration.zero;
     state = state.copyWith(queue: queue);
+    final album = _album;
+    _albumInOrder = album != null && isAlbumInOrder(queue, album);
     _updateGain();
     _prioritizeMeasuring();
   }
@@ -483,9 +490,13 @@ class PlaybackController extends Notifier<PlaybackState> {
     final song = _song;
     if (song == null) return;
     final settings = ref.read(settingsProvider).value ?? const Settings();
-    final loudness = ref.read(loudnessProvider).value?.of(song);
     final gain = settings.levelVolume
-        ? loudness?.gainFor(settings.target.lufs) ?? 0
+        ? levelingGain(
+            song,
+            album: _levelsAlbum(settings) ? _album : null,
+            loudness: ref.read(loudnessProvider).value ?? const LoudnessState(),
+            targetLufs: settings.target.lufs,
+          )
         : 0.0;
     if (gain == _gain) return;
     _gain = gain;
@@ -496,9 +507,25 @@ class PlaybackController extends Notifier<PlaybackState> {
     );
   }
 
-  void _prioritizeMeasuring() => ref.read(loudnessProvider.notifier).prioritize(
-    [?_song, for (final e in state.queue.after.take(20)) e.song],
-  );
+  List<Song>? get _album => switch ((_song, ref.read(libraryProvider).value)) {
+    (final song?, final library?) => albumSongs(library, song),
+    _ => null,
+  };
+
+  bool _levelsAlbum(Settings settings) => switch (settings.levelingUnit) {
+    .song => false,
+    .album => true,
+    .auto => _albumInOrder,
+  };
+
+  void _prioritizeMeasuring() {
+    final settings = ref.read(settingsProvider).value ?? const Settings();
+    ref.read(loudnessProvider.notifier).prioritize([
+      ?_song,
+      if (_levelsAlbum(settings)) ...?_album,
+      for (final e in state.queue.after.take(20)) e.song,
+    ]);
+  }
 
   // Going on where the user left off
 

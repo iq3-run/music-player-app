@@ -15,6 +15,24 @@ void main() {
       expect(const Loudness(lufs: -20, peakDb: 0).gainFor(-14), 0);
     });
 
+    test('アルバムは、長さで重みをつけて1曲のように扱う', () {
+      Loudness album(List<(double?, double, int)> songs) => Loudness.ofAlbum([
+        for (final (lufs, peak, minutes) in songs)
+          (
+            loudness: Loudness(lufs: lufs, peakDb: peak),
+            duration: Duration(minutes: minutes),
+          ),
+      ]);
+      expect(album([(-10, -3, 2), (-10, -1, 5)]).lufs, closeTo(-10, 1e-9));
+      // A tenth of the energy for half of the time.
+      expect(album([(-10, -3, 3), (-20, -9, 3)]).lufs, closeTo(-12.6, 0.01));
+      expect(album([(-10, -3, 9), (-20, -9, 1)]).lufs, closeTo(-10.41, 0.01));
+      expect(album([(-10, -3, 3), (-20, -2, 3)]).peakDb, -2);
+      expect(album([(-10, -3, 3), (null, -90, 3)]).lufs, closeTo(-10, 1e-9));
+      expect(album([(null, -90, 3)]).lufs, isNull);
+      expect(album([]).gainFor(-14), 0);
+    });
+
     test('無音なら変えない', () {
       expect(const Loudness(lufs: null, peakDb: -90).gainFor(-14), 0);
     });
