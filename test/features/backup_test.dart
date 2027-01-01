@@ -12,6 +12,8 @@ import 'package:music_player/features/moved_songs/moved_songs_controller.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
+import 'package:music_player/features/sound/sound.dart';
+import 'package:music_player/features/sound/sound_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
 import '../fakes.dart';
@@ -52,6 +54,7 @@ class _Phone {
       'favorites': playlists.favorites,
       'plays': [for (final p in history.plays) p.path],
       'order': settings.order.name,
+      'sound': (await container.read(soundProvider.future)).toJson(),
     };
   }
 }
@@ -76,6 +79,9 @@ Future<_Phone> _oldPhone() async {
   await phone.container
       .read(settingsProvider.notifier)
       .edit((s) => s.copyWith(order: SongOrder.artist));
+  await phone.container
+      .read(soundProvider.notifier)
+      .put(SongTarget(_a.path), const Sound(speed: 1.5));
   return phone;
 }
 
@@ -128,6 +134,8 @@ void main() {
       'favorites': ['/sd/A.mp3'],
       'plays': ['/sd/B.mp3'],
       'order': 'artist',
+      'sound': const SoundProfiles(songs: {'/sd/A.mp3': Sound(speed: 1.5)})
+          .toJson(),
     });
   });
 
@@ -180,6 +188,18 @@ void main() {
       expect(await phone.records(), before);
     });
   }
+
+  test('以前の版のバックアップなら、速度とピッチの設定は今のまま残す', () async {
+    final text = utf8.decode((await take(await _oldPhone())).write());
+    final json = (jsonDecode(text) as Map<String, dynamic>)..remove('sound');
+    final phone = await _newPhone([_a, _b]);
+    await phone.container
+        .read(soundProvider.notifier)
+        .put(const GeneralTarget(), const Sound(semitones: 3));
+    await phone.backup.restore(Backup.read(utf8.encode(jsonEncode(json))));
+    final sound = await phone.container.read(soundProvider.future);
+    expect(sound.general.semitones, 3);
+  });
 
   test('今の記録が壊れていても、復元できる', () async {
     final old = await _oldPhone();

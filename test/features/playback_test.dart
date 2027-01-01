@@ -9,6 +9,8 @@ import 'package:music_player/features/playback/audio_handler.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
+import 'package:music_player/features/sound/sound.dart';
+import 'package:music_player/features/sound/sound_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
 import '../fakes.dart';
@@ -153,8 +155,9 @@ void main() {
     final first = _Setup();
     var playback = await first.start();
     await playback.playSongs(_songs, start: 1);
-    await playback.setSpeed(1.25);
-    await playback.setPitch(-2);
+    await first.container
+        .read(soundProvider.notifier)
+        .put(const GeneralTarget(), const Sound(speed: 1.25, semitones: -2));
     await playback.setRepeat(PlayerRepeat.all);
     await playback.setShuffle(on: true);
     first.player.advance(const Duration(seconds: 42));

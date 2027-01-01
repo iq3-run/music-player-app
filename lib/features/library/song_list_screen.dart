@@ -1,3 +1,4 @@
+import 'package:app_kit/app_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:music_player/core/format.dart';
@@ -6,6 +7,8 @@ import 'package:music_player/features/library/library.dart';
 import 'package:music_player/features/library/song_tile.dart';
 import 'package:music_player/features/playback/mini_player.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
+import 'package:music_player/features/sound/sound.dart';
+import 'package:music_player/features/sound/sound_sheet.dart';
 import 'package:song_audio/song_audio.dart';
 
 /// A fixed list of songs, such as an album.
@@ -24,7 +27,7 @@ class SongListScreen extends StatelessWidget {
       subtitle = group.subtitle,
       songs = group.songs,
       empty = '',
-      actions = const [];
+      actions = [if (group.isAlbum) _AlbumSound(group)];
 
   final String title;
   final String? subtitle;
@@ -47,6 +50,25 @@ class SongListScreen extends StatelessWidget {
             header: SongListHeader(songs: songs, subtitle: subtitle),
           ),
     bottomNavigationBar: const MiniPlayer(),
+  );
+}
+
+class _AlbumSound extends StatelessWidget {
+  const new(this.album);
+
+  final SongGroup album;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'アルバムの速度・ピッチ',
+    icon: const Icon(Icons.tune),
+    onPressed: () => showFormSheet(
+      context,
+      SoundSheet(
+        only: AlbumTarget([for (final s in album.songs) s.path]),
+        title: '「${album.name}」の速度・ピッチ',
+      ),
+    ),
   );
 }
 
@@ -74,10 +96,11 @@ class SongList extends ConsumerWidget {
 }
 
 class SongListHeader extends StatelessWidget {
-  const new({required this.songs, this.subtitle, super.key});
+  const new({required this.songs, this.subtitle, this.playlist, super.key});
 
   final List<Song> songs;
   final String? subtitle;
+  final String? playlist;
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +124,7 @@ class SongListHeader extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 Text('${songs.length}曲・${formatClock(total)}'),
-                PlayButtons(songs),
+                PlayButtons(songs, playlist: playlist),
               ],
             ),
           ),
@@ -112,9 +135,12 @@ class SongListHeader extends StatelessWidget {
 }
 
 class PlayButtons extends ConsumerWidget {
-  const new(this.songs, {super.key});
+  const new(this.songs, {this.playlist, super.key});
 
   final List<Song> songs;
+
+  /// The ID of the playlist that the songs are from.
+  final String? playlist;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -124,12 +150,14 @@ class PlayButtons extends ConsumerWidget {
       runSpacing: 8,
       children: [
         FilledButton.icon(
-          onPressed: () => playback.playSongs(songs, shuffle: false),
+          onPressed: () =>
+              playback.playSongs(songs, shuffle: false, playlist: playlist),
           icon: const Icon(Icons.play_arrow),
           label: const Text('再生'),
         ),
         FilledButton.tonalIcon(
-          onPressed: () => playback.playSongs(songs, shuffle: true),
+          onPressed: () =>
+              playback.playSongs(songs, shuffle: true, playlist: playlist),
           icon: const Icon(Icons.shuffle),
           label: const Text('シャッフル'),
         ),

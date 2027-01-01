@@ -15,9 +15,11 @@ import 'package:music_player/features/playlists/name_dialog.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/playlists/playlist_files.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
+import 'package:music_player/features/sound/sound.dart';
+import 'package:music_player/features/sound/sound_sheet.dart';
 import 'package:song_audio/song_audio.dart';
 
-enum _Action { rename, similar, export, delete }
+enum _Action { rename, sound, similar, export, delete }
 
 class PlaylistScreen extends ConsumerWidget {
   const new(this.id, {super.key});
@@ -42,6 +44,14 @@ class PlaylistScreen extends ConsumerWidget {
         );
         if (name == null) return;
         await saveWithFeedback(messenger, () => controller.rename(id, name));
+      case .sound:
+        await showFormSheet(
+          context,
+          SoundSheet(
+            only: PlaylistTarget(id),
+            title: '「${playlist.name}」の速度・ピッチ',
+          ),
+        );
       case .similar:
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -107,6 +117,7 @@ class PlaylistScreen extends ConsumerWidget {
             onSelected: (action) => _run(context, ref, action, playlist, songs),
             itemBuilder: (_) => [
               const PopupMenuItem(value: .rename, child: Text('名前を変える')),
+              const PopupMenuItem(value: .sound, child: Text('速度・ピッチ')),
               PopupMenuItem(
                 value: .similar,
                 enabled: songs.isNotEmpty,
@@ -126,7 +137,7 @@ class PlaylistScreen extends ConsumerWidget {
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (songs.isNotEmpty) SongListHeader(songs: songs),
+            if (songs.isNotEmpty) SongListHeader(songs: songs, playlist: id),
             if (songs.isNotEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16),
@@ -177,7 +188,7 @@ class PlaylistScreen extends ConsumerWidget {
               song,
               onTap: () => ref
                   .read(playbackProvider.notifier)
-                  .playSongs(songs, start: i),
+                  .playSongs(songs, start: i, playlist: id),
               onRemove: () => saveWithFeedback(
                 messenger,
                 () => controller.removeSong(id, song.path),

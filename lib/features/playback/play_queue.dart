@@ -3,8 +3,9 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:song_audio/song_audio.dart';
 
-/// One place in the queue. The same song can be in it several times.
-typedef QueueEntry = ({String id, Song song});
+/// One place in the queue. The same song can be in it several times. The
+/// playlist is the ID of the one it was started from, if any.
+typedef QueueEntry = ({String id, Song song, String? playlist});
 
 /// What plays, in the order it plays in: shuffling reorders the entries, so
 /// the list on screen is always what comes next.
@@ -12,8 +13,15 @@ typedef QueueEntry = ({String id, Song song});
 class PlayQueue {
   const new({this.entries = const [], this.index = 0, this.unshuffled});
 
-  factory of(List<Song> songs, {required String Function() newId}) =>
-      PlayQueue(entries: [for (final s in songs) (id: newId(), song: s)]);
+  factory of(
+    List<Song> songs, {
+    required String Function() newId,
+    String? playlist,
+  }) => PlayQueue(
+    entries: [
+      for (final s in songs) (id: newId(), song: s, playlist: playlist),
+    ],
+  );
 
   final List<QueueEntry> entries;
 
@@ -95,7 +103,8 @@ class PlayQueue {
   /// Takes over what a new scan found out about the songs.
   PlayQueue updated(Map<String, Song> byPath) => PlayQueue(
     entries: [
-      for (final e in entries) (id: e.id, song: byPath[e.song.path] ?? e.song),
+      for (final e in entries)
+        (id: e.id, song: byPath[e.song.path] ?? e.song, playlist: e.playlist),
     ],
     index: index,
     unshuffled: unshuffled,
