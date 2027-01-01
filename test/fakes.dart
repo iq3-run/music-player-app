@@ -187,6 +187,11 @@ class FakePlayer implements SongPlayer {
   @override
   Future<void> setRepeat(PlayerRepeat repeat) async => this.repeat = repeat;
 
+  Duration crossfade = Duration.zero;
+
+  @override
+  void setCrossfade(Duration length) => crossfade = length;
+
   @override
   Future<void> setSpeed(double speed) async => this.speed = speed;
 

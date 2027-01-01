@@ -10,6 +10,17 @@ import 'package:song_audio/song_audio.dart';
 List<Song>? albumSongs(Library library, Song song) =>
     song.isOnAlbum ? library.albumOf(song)?.songs : null;
 
+/// Whether the song after the current one is also the next one on the album.
+bool goesOnWithAlbum(PlayQueue queue, List<Song> album) {
+  final current = queue.current;
+  final next = queue.after.firstOrNull;
+  if (current == null || next == null || queue.isShuffled) return false;
+  final at = album.indexWhere((s) => s.path == current.song.path);
+  return at >= 0 &&
+      at + 1 < album.length &&
+      album[at + 1].path == next.song.path;
+}
+
 /// Whether the current song plays next to its neighbour on the album, as it
 /// does when the user listens to the album or a part of it.
 bool isAlbumInOrder(PlayQueue queue, List<Song> album) {

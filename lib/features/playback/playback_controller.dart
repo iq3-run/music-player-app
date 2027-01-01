@@ -162,7 +162,10 @@ class PlaybackController extends Notifier<PlaybackState> {
       ..onDispose(lifecycle.dispose)
       ..onDispose(() => _sleepTimer?.cancel())
       ..listen(loudnessProvider, (_, _) => _updateGain())
-      ..listen(settingsProvider, (_, _) => _updateGain())
+      ..listen(settingsProvider, (_, _) {
+        _updateGain();
+        _updateCrossfade();
+      })
       ..listen(soundProvider, (_, _) => _updateSound())
       ..listen(equalizerProvider, (_, _) => _updateSound())
       ..listen(playlistsProvider, (_, _) => _updateSound())
@@ -170,6 +173,7 @@ class PlaybackController extends Notifier<PlaybackState> {
         if (library.value case final l? when state.queue.entries.isNotEmpty) {
           state = state.copyWith(queue: state.queue.updated(l.byPath));
           _updateSound();
+          _updateCrossfade();
         }
       });
     _restored = Future(_restore);
@@ -346,11 +350,13 @@ class PlaybackController extends Notifier<PlaybackState> {
   void sleepAfterSong() {
     cancelSleep();
     state = state.copyWith(sleepAfterSong: true);
+    _updateCrossfade();
   }
 
   void cancelSleep() {
     _sleepTimer?.cancel();
     state = state.copyWith(sleepAt: () => null, sleepAfterSong: false);
+    _updateCrossfade();
   }
 
   // Talking to the player
@@ -383,6 +389,7 @@ class PlaybackController extends Notifier<PlaybackState> {
 
   Future<void> _replaceOthers(PlayQueue queue) async {
     state = state.copyWith(queue: queue);
+    _updateCrossfade();
     _prioritizeMeasuring();
     final reported = _reportedId;
     _unsettled++;
@@ -424,6 +431,7 @@ class PlaybackController extends Notifier<PlaybackState> {
     _albumInOrder = album != null && isAlbumInOrder(queue, album);
     _updateGain();
     _updateSound();
+    _updateCrossfade();
     _prioritizeMeasuring();
   }
 
@@ -524,6 +532,16 @@ class PlaybackController extends Notifier<PlaybackState> {
           .setGain(gain)
           .catchError((Object e) => debugPrint('Gain not set: $e')),
     );
+  }
+
+  void _updateCrossfade() {
+    final settings = ref.read(settingsProvider).value ?? const Settings();
+    final album = _album;
+    // Albums have their own transitions, and "after this song" means its end.
+    final overlaps =
+        !state.sleepAfterSong &&
+        !(album != null && goesOnWithAlbum(state.queue, album));
+    _player.setCrossfade(overlaps ? settings.crossfade : Duration.zero);
   }
 
   void _updateSound() {
