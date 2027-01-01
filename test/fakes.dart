@@ -19,6 +19,7 @@ Song song(
   int? year,
   int addedAt = 0,
   int modifiedAt = 1,
+  int size = 0,
   String folder = '/music',
   Duration duration = const Duration(minutes: 4),
 }) => Song(
@@ -33,6 +34,7 @@ Song song(
   year: year,
   addedAt: addedAt,
   modifiedAt: modifiedAt,
+  size: size,
   duration: duration,
 );
 

@@ -4,6 +4,7 @@ import 'package:app_kit/app_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_player/features/library/library.dart';
+import 'package:music_player/features/moved_songs/moved_songs_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
 final deviceMusicProvider = Provider<DeviceMusic>(
@@ -22,6 +23,10 @@ const _shortestSong = Duration(seconds: 20);
 class LibraryController extends AsyncNotifier<Library> {
   final _queue = SerialQueue();
 
+  /// The last scan as saved, even while the app may not read the music. Null
+  /// if there is none.
+  List<Song>? _scanned;
+
   /// Starts from the last scan, so that there is something to play at once,
   /// even if a headset started the app without a screen.
   @override
@@ -30,10 +35,12 @@ class LibraryController extends AsyncNotifier<Library> {
     final raw = await store.read(_document);
     if (raw == null) return Library(const [], allowed: false);
     try {
-      return Library([
+      final songs = [
         for (final s in jsonDecode(raw) as List)
           Song.fromJson(s as Map<String, dynamic>),
-      ]);
+      ];
+      _scanned = songs;
+      return Library(songs);
     } on Object catch (e) {
       // Only a copy of what the next scan finds anyway.
       debugPrint('Reading the last scan failed: $e');
@@ -59,13 +66,33 @@ class LibraryController extends AsyncNotifier<Library> {
     ];
     final after = Library(songs);
     final json = jsonEncode([for (final s in after.songs) s.toJson()]);
+    final scanned = _scanned;
+    bool isSame(List<Song> songs) =>
+        json == jsonEncode([for (final s in songs) s.toJson()]);
     if (before.allowed &&
-        json == jsonEncode([for (final s in before.songs) s.toJson()])) {
+        scanned != null &&
+        isSame(before.songs) &&
+        (identical(scanned, before.songs) || isSame(scanned))) {
+      return true;
+    }
+    try {
+      if (scanned != null) {
+        // Before the library changes, so that no playlist loses a song that
+        // was only moved.
+        await ref
+            .read(missingSongsProvider.notifier)
+            .follow(before: scanned, after: after.songs);
+      }
+    } on Object catch (e) {
+      // Without saving this scan, the next one tries again.
+      debugPrint('Following moved songs failed: $e');
+      if (ref.mounted) state = AsyncData(after);
       return true;
     }
     if (ref.mounted) state = AsyncData(after);
     final store = await ref.read(documentStoreProvider.future);
     await store.write(_document, json);
+    _scanned = after.songs;
     return true;
   });
 }

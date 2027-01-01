@@ -5,6 +5,7 @@ import 'package:app_kit/app_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_player/features/library/library_controller.dart';
+import 'package:music_player/features/moved_songs/moves.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
@@ -114,17 +115,38 @@ class LoudnessController extends AsyncNotifier<LoudnessState> {
       // Remembered, or a broken file would be tried again at every start.
       debugPrint('Measuring ${song.path} failed: $e');
     }
-    if (!ref.mounted) return;
+    await _save({song: loudness});
+  }
+
+  /// Saves measuring moved songs again, unless the file has changed.
+  Future<void> relink(List<Move> moves) async {
+    final current = await future;
+    await _save({
+      for (final (:from, :to) in moves)
+        if (from.size != 0 &&
+            from.size == to.size &&
+            current.isMeasured(from) &&
+            !current.isMeasured(to))
+          to: current.of(from),
+    });
+  }
+
+  /// All in one go: a moved folder can hold thousands of songs.
+  Future<void> _save(Map<Song, Loudness?> measured) async {
+    if (measured.isEmpty || !ref.mounted) return;
     final store = await ref.read(documentStoreProvider.future);
     await store.append(
       _document,
-      jsonEncode({
-        'path': song.path,
-        'modifiedAt': song.modifiedAt,
-        if (loudness == null) 'failed': true,
-        'lufs': ?loudness?.lufs,
-        'peakDb': ?loudness?.peakDb,
-      }),
+      [
+        for (final MapEntry(key: song, value: loudness) in measured.entries)
+          jsonEncode({
+            'path': song.path,
+            'modifiedAt': song.modifiedAt,
+            if (loudness == null) 'failed': true,
+            'lufs': ?loudness?.lufs,
+            'peakDb': ?loudness?.peakDb,
+          }),
+      ].join('\n'),
     );
     if (!ref.mounted) return;
     final current = state.requireValue;
@@ -132,7 +154,8 @@ class LoudnessController extends AsyncNotifier<LoudnessState> {
       LoudnessState(
         results: {
           ...current.results,
-          song.path: (modifiedAt: song.modifiedAt, loudness: loudness),
+          for (final MapEntry(key: song, value: loudness) in measured.entries)
+            song.path: (modifiedAt: song.modifiedAt, loudness: loudness),
         },
         remaining: current.remaining,
       ),

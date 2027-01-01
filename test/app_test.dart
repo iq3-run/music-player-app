@@ -345,6 +345,65 @@ void main() {
     });
   });
 
+  group('移動した曲', () {
+    final copy = song('夜', artist: '月', folder: '/new', size: 7);
+
+    Future<_App> favoriteAndMove(
+      WidgetTester tester, {
+      required List<Song> then,
+    }) async {
+      final app = await _open(tester);
+      await tester.tapAndWait(find.text('夜'));
+      await tester.tapAndWait(find.text('夜').last);
+      await tester.tapAndWait(find.byTooltip('お気に入りに追加'));
+      await tester.tapAndWait(find.byType(CloseButton));
+      app.device.songs = then;
+      await tester.tapAndWait(find.byTooltip('設定'));
+      await tester.scrollUntilVisible(find.text('端末の曲を読み込み直す'), 100);
+      await tester.tapAndWait(find.text('端末の曲を読み込み直す'));
+      await tester.tapAndWait(find.byType(BackButton));
+      return app;
+    }
+
+    List<Object?> favorites(_App app) =>
+        (jsonDecode(app.store.documents['playlists.json']!) as Map)['favorites']
+            as List;
+
+    testWidgets('引き継いだことを知らせる', (tester) async {
+      final app = await _open(tester);
+      await tester.tapAndWait(find.text('夜'));
+      await tester.tapAndWait(find.text('夜').last);
+      await tester.tapAndWait(find.byTooltip('お気に入りに追加'));
+      await tester.tapAndWait(find.byType(CloseButton));
+      app.device.songs = [..._library.take(2), copy];
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('移動した1曲を、プレイリストなどに引き継ぎました'), findsOneWidget);
+      expect(favorites(app), ['/new/夜.mp3']);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
+    testWidgets('決められないときは、案内から選べる', (tester) async {
+      final app = await favoriteAndMove(
+        tester,
+        then: [
+          ..._library.take(2),
+          copy,
+          song('夜', artist: '月', folder: '/other', size: 7),
+        ],
+      );
+      await tester.tapAndWait(find.text('移動したかもしれない曲が1曲あります'));
+      expect(favorites(app), ['/music/夜.mp3']);
+      await tester.tapAndWait(find.text('/other/夜.mp3'));
+      expect(favorites(app), ['/other/夜.mp3']);
+      expect(find.text('確かめる曲はありません。'), findsOneWidget);
+      await tester.tapAndWait(find.byType(BackButton));
+      expect(find.textContaining('移動したかもしれない'), findsNothing);
+    });
+  });
+
   for (final (name, size, scale) in [
     ('横向き', const Size(740, 360), 1.0),
     ('小さい画面で文字が大きい', const Size(320, 640), 1.5),

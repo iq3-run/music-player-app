@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:app_kit/app_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:music_player/features/moved_songs/moves.dart';
 
 typedef Play = ({String path, DateTime at});
 
@@ -59,14 +60,26 @@ class PlayHistoryController extends AsyncNotifier<PlayHistory> {
     ]);
   }
 
+  static String _line(Play play) =>
+      jsonEncode({'path': play.path, 'at': play.at.millisecondsSinceEpoch});
+
+  Future<void> relink(List<Move> moves) => _queue.add(() async {
+    final paths = {for (final m in moves) m.from.path: m.to.path};
+    final history = await future;
+    if (!history.plays.any((p) => paths.containsKey(p.path))) return;
+    final plays = [
+      for (final p in history.plays) (path: paths[p.path] ?? p.path, at: p.at),
+    ];
+    final store = await ref.read(documentStoreProvider.future);
+    await store.write(_document, '${plays.map(_line).join('\n')}\n');
+    if (ref.mounted) state = AsyncData(PlayHistory(plays));
+  });
+
   Future<void> add(String path) => _queue.add(() async {
     final history = await future;
     final at = ref.read(clockProvider)();
     final store = await ref.read(documentStoreProvider.future);
-    await store.append(
-      _document,
-      jsonEncode({'path': path, 'at': at.millisecondsSinceEpoch}),
-    );
+    await store.append(_document, _line((path: path, at: at)));
     if (ref.mounted) {
       state = AsyncData(PlayHistory([...history.plays, (path: path, at: at)]));
     }

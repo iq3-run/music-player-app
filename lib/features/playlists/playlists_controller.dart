@@ -1,5 +1,6 @@
 import 'package:app_kit/app_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:music_player/features/moved_songs/moves.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 
 final playlistsProvider = AsyncNotifierProvider<PlaylistsController, Playlists>(
@@ -87,6 +88,29 @@ class PlaylistsController extends DocumentNotifier<Playlists> {
       favorites: current.favorites,
     ),
   );
+
+  /// A song that is already there under its new path stays there only once.
+  Future<void> relink(List<Move> moves) async {
+    final paths = {for (final m in moves) m.from.path: m.to.path};
+    List<String> changed(List<String> old) =>
+        {for (final p in old) paths[p] ?? p}.toList();
+    bool affected(List<String> old) => old.any(paths.containsKey);
+
+    final current = await future;
+    if (!affected(current.favorites) &&
+        !current.all.any((p) => affected(p.paths))) {
+      return;
+    }
+    await mutate(
+      (current) => Playlists(
+        all: [
+          for (final p in current.all)
+            if (affected(p.paths)) p.copyWith(paths: changed(p.paths)) else p,
+        ],
+        favorites: changed(current.favorites),
+      ),
+    );
+  }
 
   Future<void> toggleFavorite(String path) => mutate((current) {
     final favorites = [...current.favorites];
