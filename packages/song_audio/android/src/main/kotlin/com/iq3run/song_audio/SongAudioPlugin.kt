@@ -1,7 +1,10 @@
 package com.iq3run.song_audio
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
@@ -14,6 +17,7 @@ import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
 import io.flutter.plugin.common.PluginRegistry.RequestPermissionsResultListener
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -24,7 +28,8 @@ class SongAudioPlugin :
     FlutterPlugin,
     ActivityAware,
     MethodChannel.MethodCallHandler,
-    RequestPermissionsResultListener {
+    RequestPermissionsResultListener,
+    ActivityResultListener {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var context: Context
     private lateinit var channel: MethodChannel
@@ -33,6 +38,7 @@ class SongAudioPlugin :
     private lateinit var artwork: ArtworkCache
     private var activity: ActivityPluginBinding? = null
     private var permissionResult: MethodChannel.Result? = null
+    private var folderResult: MethodChannel.Result? = null
 
     private val permission =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -66,6 +72,12 @@ class SongAudioPlugin :
                 val key = call.argument<String>("key")!!
                 reader.answer(result) { artwork.file(uri, key) }
             }
+            "lyrics" -> {
+                val uri = call.uri()
+                val path = call.argument<String>("path")!!
+                reader.answer(result) { LyricsReader(context).read(uri, path) }
+            }
+            "chooseLyricsFolder" -> chooseLyricsFolder(result)
             "measureLoudness" -> {
                 val uri = call.uri()
                 analyzer.answer(result) {
@@ -120,6 +132,44 @@ class SongAudioPlugin :
         return true
     }
 
+    private fun chooseLyricsFolder(result: MethodChannel.Result) {
+        val activity = activity?.activity
+        if (activity == null || folderResult != null) {
+            result.success(false)
+            return
+        }
+        folderResult = result
+        try {
+            activity.startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),
+                FOLDER_REQUEST_CODE,
+            )
+        } catch (e: ActivityNotFoundException) {
+            folderResult = null
+            result.error("failed", e.toString(), null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != FOLDER_REQUEST_CODE) return false
+        val folder = data?.data.takeIf { resultCode == Activity.RESULT_OK }
+        val result = folderResult
+        folderResult = null
+        try {
+            if (folder != null) {
+                // Lasts until the app is removed.
+                context.contentResolver.takePersistableUriPermission(
+                    folder,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            result?.success(folder != null)
+        } catch (e: SecurityException) {
+            result?.error("failed", e.toString(), null)
+        }
+        return true
+    }
+
     private val audio get() = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private fun volume(): Double =
@@ -138,13 +188,17 @@ class SongAudioPlugin :
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding
         binding.addRequestPermissionsResultListener(this)
+        binding.addActivityResultListener(this)
     }
 
     override fun onDetachedFromActivity() {
         activity?.removeRequestPermissionsResultListener(this)
+        activity?.removeActivityResultListener(this)
         activity = null
         permissionResult?.success(hasPermission())
         permissionResult = null
+        folderResult?.success(false)
+        folderResult = null
     }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) =
@@ -154,5 +208,6 @@ class SongAudioPlugin :
 
     private companion object {
         const val REQUEST_CODE = 0x50A6
+        const val FOLDER_REQUEST_CODE = 0x50A7
     }
 }

@@ -23,6 +23,7 @@ internal class SongScanner(private val context: Context) {
             put("durationMs", MediaStore.Audio.Media.DURATION)
             put("addedAt", MediaStore.Audio.Media.DATE_ADDED)
             put("modifiedAt", MediaStore.Audio.Media.DATE_MODIFIED)
+            put("size", MediaStore.Audio.Media.SIZE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 put("genre", MediaStore.Audio.Media.GENRE)
             }

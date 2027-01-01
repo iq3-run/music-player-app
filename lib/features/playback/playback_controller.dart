@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/loudness/loudness_controller.dart';
+import 'package:music_player/features/moved_songs/moves.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/play_queue.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
@@ -285,6 +286,18 @@ class PlaybackController extends Notifier<PlaybackState> {
   Future<void> removeAt(int index) {
     final queue = state.queue.removeAt(index);
     return index == state.queue.index ? _load(queue) : _replaceOthers(queue);
+  }
+
+  /// What plays right now goes on: its file is already open.
+  Future<void> relink(List<Move> moves) async {
+    await _restored;
+    final songs = {for (final m in moves) m.from.path: m.to};
+    if (!state.queue.entries.any((e) => songs.containsKey(e.song.path))) return;
+    final currentMoved = songs.containsKey(_song?.path);
+    final queue = state.queue.updated(songs);
+    await (currentMoved && !state.playing
+        ? _load(queue, position: _player.position)
+        : _replaceOthers(queue));
   }
 
   /// Leaves only the current song.

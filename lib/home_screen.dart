@@ -8,6 +8,8 @@ import 'package:music_player/features/library/library.dart';
 import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/library/search_screen.dart';
 import 'package:music_player/features/library/song_list_screen.dart';
+import 'package:music_player/features/moved_songs/moved_songs_controller.dart';
+import 'package:music_player/features/moved_songs/moved_songs_screen.dart';
 import 'package:music_player/features/playback/mini_player.dart';
 import 'package:music_player/features/playlists/playlists_tab.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
@@ -51,7 +53,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           .push(MaterialPageRoute<void>(builder: (_) => screen));
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    ref.listen(followedMovesProvider, (_, moves) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(content: Text('移動した${moves.length}曲を、プレイリストなどに引き継ぎました')),
+        );
+    });
+    return _page(context);
+  }
+
+  Widget _page(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(const ['曲', 'アルバム', 'アーティスト', 'プレイリスト'][_tab]),
       actions: [
@@ -72,12 +85,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       value: ref.watch(libraryProvider),
       builder: (library) => library.songs.isEmpty
           ? _NoSongs(allowed: library.allowed)
-          : switch (_tab) {
-              0 => _SongsTab(library),
-              1 => _GroupsTab(library.albums, key: const ValueKey('albums')),
-              2 => _GroupsTab(library.artists, key: const ValueKey('artists')),
-              _ => PlaylistsTab(library),
-            },
+          : Column(
+              children: [
+                const MovedSongsBanner(),
+                Expanded(
+                  child: switch (_tab) {
+                    0 => _SongsTab(library),
+                    1 => _GroupsTab(
+                      library.albums,
+                      key: const ValueKey('albums'),
+                    ),
+                    2 => _GroupsTab(
+                      library.artists,
+                      key: const ValueKey('artists'),
+                    ),
+                    _ => PlaylistsTab(library),
+                  },
+                ),
+              ],
+            ),
     ),
     bottomNavigationBar: Column(
       mainAxisSize: MainAxisSize.min,

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:music_player/core/format.dart';
 import 'package:music_player/features/library/song_tile.dart';
+import 'package:music_player/features/lyrics/lyrics_view.dart';
 import 'package:music_player/features/playback/gesture_artwork.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playback/queue_screen.dart';
@@ -11,11 +12,19 @@ import 'package:music_player/features/playback/sound_sheet.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:song_audio/song_audio.dart';
 
-class NowPlayingScreen extends ConsumerWidget {
+class NowPlayingScreen extends ConsumerStatefulWidget {
   const new({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NowPlayingScreen> createState() => _NowPlayingScreenState();
+}
+
+class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
+  /// In place of the cover.
+  bool _lyrics = false;
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(playbackProvider);
     final song = state.song;
     if (song == null) {
@@ -24,10 +33,12 @@ class NowPlayingScreen extends ConsumerWidget {
         body: const Center(child: Text('再生リストは空です。')),
       );
     }
-    final cover = Padding(
-      padding: const EdgeInsets.all(16),
-      child: GestureArtwork(song),
-    );
+    final cover = _lyrics
+        ? LyricsView(song)
+        : Padding(
+            padding: const EdgeInsets.all(16),
+            child: GestureArtwork(song),
+          );
     final controls = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -41,6 +52,13 @@ class NowPlayingScreen extends ConsumerWidget {
       appBar: AppBar(
         leading: const CloseButton(),
         actions: [
+          IconButton(
+            tooltip: _lyrics ? 'ジャケットを表示' : '歌詞を表示',
+            isSelected: _lyrics,
+            icon: const Icon(Icons.lyrics_outlined),
+            selectedIcon: const Icon(Icons.lyrics),
+            onPressed: () => setState(() => _lyrics = !_lyrics),
+          ),
           IconButton(
             tooltip: '曲のメニュー',
             icon: const Icon(Icons.more_vert),

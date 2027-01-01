@@ -1,6 +1,7 @@
 import 'package:app_kit/app_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:music_player/features/backup/backup_tiles.dart';
 import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/loudness/loudness_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
@@ -72,6 +73,8 @@ class SettingsScreen extends ConsumerWidget {
                 }
               },
             ),
+            const SectionTitle('バックアップ'),
+            const BackupTiles(),
           ],
         ),
       ),

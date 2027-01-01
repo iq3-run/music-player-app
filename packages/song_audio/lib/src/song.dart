@@ -16,6 +16,7 @@ class Song {
     this.year,
     this.addedAt = 0,
     this.modifiedAt = 0,
+    this.size = 0,
   });
 
   factory fromJson(Map<String, dynamic> json) => Song(
@@ -31,6 +32,7 @@ class Song {
     year: _positive(json['year']),
     addedAt: (json['addedAt'] ?? 0) as int,
     modifiedAt: (json['modifiedAt'] ?? 0) as int,
+    size: (json['size'] ?? 0) as int,
   );
 
   /// Identifies the song. Unlike Android's own IDs, it survives the media
@@ -54,10 +56,20 @@ class Song {
   final int addedAt;
   final int modifiedAt;
 
-  /// Songs with the same key share one cover picture. Android files songs
-  /// without an album tag under their folder's name, and those have nothing
-  /// to do with each other.
-  String get artworkKey => albumId != null && album != null && album != _folder
+  /// Of the file, in bytes; 0 if unknown.
+  final int size;
+
+  /// Whether the title is only the file's name, for lack of a tag. Also true
+  /// if the tag happens to say the same.
+  bool get isTitleFromFile => title == _fileName(path);
+
+  /// Android files songs without an album tag under their folder's name.
+  bool get isAlbumFromFolder => album != null && album == _folder;
+
+  /// Songs with the same key share one cover picture. Songs that only share
+  /// a folder have nothing to do with each other.
+  String get artworkKey =>
+      albumId != null && album != null && !isAlbumFromFolder
       ? 'album-$albumId'
       : 'song-${Uri.parse(uri).pathSegments.lastOrNull}';
 
@@ -79,6 +91,7 @@ class Song {
     'year': ?year,
     'addedAt': addedAt,
     'modifiedAt': modifiedAt,
+    if (size != 0) 'size': size,
   };
 
   static String? _known(Object? tag) {
