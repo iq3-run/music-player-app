@@ -90,7 +90,9 @@ class MissingSongsController extends DocumentNotifier<List<Song>> {
   Future<bool> hasRecords(Song song) async {
     final playlists = await ref.read(playlistsProvider.future);
     final history = await ref.read(playHistoryProvider.future);
-    return playlists.favorites.contains(song.path) ||
+    final sound = await ref.read(soundProvider.future);
+    return sound.songs.containsKey(song.path) ||
+        playlists.favorites.contains(song.path) ||
         playlists.all.any((p) => p.paths.contains(song.path)) ||
         history.plays.any((p) => p.path == song.path);
   }

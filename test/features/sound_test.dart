@@ -4,6 +4,7 @@ import 'package:app_kit/app_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_player/features/library/library_controller.dart';
+import 'package:music_player/features/moved_songs/moved_songs_controller.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
@@ -166,6 +167,13 @@ void main() {
     expect(current(), SongTarget(_a.path));
     await playback().playSongs([_x]);
     expect(current(), SongTarget(_x.path));
+  });
+
+  test('設定のある曲に別の曲をつなぐ前には、確認がいる', () async {
+    final missing = container.read(missingSongsProvider.notifier);
+    expect(await missing.hasRecords(_b), isFalse);
+    await put(SongTarget(_b.path), 1.5);
+    expect(await missing.hasRecords(_b), isTrue);
   });
 
   test('別の曲につないでも、その曲とアルバムがもともと持つ設定を残す', () {
