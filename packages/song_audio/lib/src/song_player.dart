@@ -5,6 +5,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:song_audio/src/equalizer_curve.dart';
+import 'package:song_audio/src/latest_only.dart';
 
 /// Something to play. The id tells entries of the same song apart.
 typedef PlayerItem = ({String id, Uri uri});
@@ -74,7 +75,7 @@ class JustAudioSongPlayer implements SongPlayer {
   // ExoPlayer can only lower the volume by itself.
   final _booster = AndroidLoudnessEnhancer();
   final _equalizer = AndroidEqualizer();
-  Map<double, double>? _curve;
+  late final LatestOnly<Map<double, double>?> _curves = LatestOnly(_applyCurve);
   late final AudioPlayer _player = AudioPlayer(
     audioPipeline: AudioPipeline(androidAudioEffects: [_equalizer, _booster]),
   );
@@ -169,23 +170,15 @@ class JustAudioSongPlayer implements SongPlayer {
   }
 
   @override
-  Future<void> setEqualizer(Map<double, double>? curve) async {
-    _curve = curve;
+  Future<void> setEqualizer(Map<double, double>? curve) async =>
+      // Takes effect once something is loaded: don't wait for it.
+      _curves.add(curve);
+
+  Future<void> _applyCurve(Map<double, double>? curve) async {
     await _equalizer.setEnabled(curve != null);
     if (curve == null) return;
-    // The bands are known only once something is loaded: don't wait for them.
-    unawaited(
-      _equalizer.parameters
-          .then(_setBands)
-          .catchError((Object e) => debugPrint('Equalizer not set: $e')),
-    );
-  }
-
-  Future<void> _setBands(AndroidEqualizerParameters device) async {
+    final device = await _equalizer.parameters;
     for (final band in device.bands) {
-      // The curve may have changed meanwhile.
-      final curve = _curve;
-      if (curve == null) return;
       final gain = gainAt(curve, band.centerFrequency);
       await band.setGain(gain.clamp(device.minDecibels, device.maxDecibels));
     }
