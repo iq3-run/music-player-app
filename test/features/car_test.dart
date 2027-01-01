@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:app_kit/app_kit.dart';
-import 'package:audio_service/audio_service.dart' show AudioService, MediaItem;
+import 'package:audio_service/audio_service.dart'
+    show AndroidContentStyle, AudioService, MediaItem;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_player/features/car/car_browser.dart';
@@ -155,6 +156,23 @@ void main() {
       'android.media.browse.extra.PAGE_SIZE': 2,
     });
     expect(_titles(page), ['曲002', '曲003']);
+  });
+
+  test('分けたアルバムの一覧は、ジャケットがないので行で見せる', () async {
+    final car = _Car(
+      songs: [
+        for (var i = 0; i <= longestCarList; i++)
+          song('曲$i', album: '盤$i', albumId: i),
+      ],
+    );
+    final parts = await car.open(['アルバム']);
+    expect(parts, hasLength(2));
+    for (final part in parts) {
+      expect(
+        part.extras?[singleItemHintKey],
+        AndroidContentStyle.listItemHintValue,
+      );
+    }
   });
 
   test('開いている一覧の中身が変わったら知らせる', () async {

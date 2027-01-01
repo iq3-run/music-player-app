@@ -23,6 +23,10 @@ const longestCarList = 200;
 const _page = 'android.media.browse.extra.PAGE';
 const _pageSize = 'android.media.browse.extra.PAGE_SIZE';
 
+/// How to show one item, whatever its list says. Not in audio_service.
+@visibleForTesting
+const singleItemHintKey = 'android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT';
+
 /// Null until the settings are read.
 final _allowedProvider = Provider<bool?>(
   (ref) => ref.watch(settingsProvider.select((s) => s.value?.androidAuto)),
@@ -349,8 +353,12 @@ class CarBrowser {
     cover: songs.first.sharedArtwork,
   );
 
-  MediaItem _part(List<Object?> id, Iterable<MediaItem> items) =>
-      _list(id, '${items.first.title} 〜 ${items.last.title}');
+  /// A row even among covers, where having none would show a warning sign.
+  MediaItem _part(List<Object?> id, Iterable<MediaItem> items) => _list(
+    id,
+    '${items.first.title} 〜 ${items.last.title}',
+    extras: const {singleItemHintKey: AndroidContentStyle.listItemHintValue},
+  );
 
   MediaItem _list(
     List<Object?> id,
