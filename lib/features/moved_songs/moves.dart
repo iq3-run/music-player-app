@@ -5,10 +5,10 @@ typedef Move = ({Song from, Song to});
 
 /// Finds out where [missing] songs went. Only looks at [added], the songs
 /// that just appeared, and leaves out whatever is not certain: a wrong song
-/// in a playlist is worse than a missing one.
+/// in a playlist is worse than a missing one. No two songs end up as one.
 List<Move> findMoves(List<Song> missing, List<Song> added) {
   final byLength = _byLength(added);
-  return [
+  final moves = [
     for (final from in missing)
       if (_closest(from, [
             for (final to in _around(byLength, from))
@@ -16,6 +16,14 @@ List<Move> findMoves(List<Song> missing, List<Song> added) {
           ])
           case final to?)
         (from: from, to: to),
+  ];
+  final claims = <String, List<Song>>{};
+  for (final m in moves) {
+    (claims[m.to.path] ??= []).add(m.from);
+  }
+  return [
+    for (final m in moves)
+      if (_closest(m.to, claims[m.to.path]!)?.path == m.from.path) m,
   ];
 }
 

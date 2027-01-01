@@ -98,6 +98,25 @@ void main() {
       expect(found(before, [at('/b/春'), at('/b/夏')]), ['/b/春/朝.mp3']);
       expect(found(before, [at('/b/春'), at('/c/春')]), isEmpty);
     });
+
+    test('移動先が1つしかなければ、2曲を同じ曲につながない', () {
+      Song at(String folder) =>
+          song('朝', artist: '花', album: '春', size: 100, folder: folder);
+      List<(String, String)> moves(List<Song> missing, List<Song> added) => [
+        for (final m in findMoves(missing, added)) (m.from.path, m.to.path),
+      ];
+      final (spring, summer) = (at('/a/春'), at('/a/夏'));
+      for (final missing in [
+        [spring, summer],
+        [summer, spring],
+      ]) {
+        expect(moves(missing, [at('/b/春')]), [
+          ('/a/春/朝.mp3', '/b/春/朝.mp3'),
+        ], reason: '場所の近いほうだけをつなぐ');
+        expect(moves(missing, [at('/b/秋')]), isEmpty, reason: '決まらない');
+        expect(moves(missing, [at('/b/春'), at('/b/夏')]), hasLength(2));
+      }
+    });
   });
 
   group('引き継ぎ', () {
@@ -203,6 +222,18 @@ void main() {
           .link(unsure.missing, unsure.candidates.single);
       expect(await playlist(), [movedA.path, b.path]);
       expect(container.read(unsureMovesProvider), isEmpty);
+    });
+
+    test('同じ内容の曲が2つ消えて1つだけ見つかれば、選んでもらう', () async {
+      final copy = song('A', size: 10, folder: '/copy');
+      await scan([a, b, copy]);
+      await container
+          .read(playlistsProvider.notifier)
+          .toggleFavorite(copy.path);
+      await scan([b, movedA]);
+      expect(await playlist(), [a.path, b.path]);
+      final unsure = container.read(unsureMovesProvider);
+      expect({for (final u in unsure) u.missing.path}, {a.path, copy.path});
     });
 
     test('権限がない間に移しても、許可を戻せば引き継ぐ', () async {

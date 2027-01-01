@@ -69,7 +69,12 @@ class MissingSongsController extends DocumentNotifier<List<Song>> {
       for (final s in songs)
         if (!paths.contains(s.path)) s,
     ];
-    final moves = findMoves(missing, present);
+    // A song that the backup knows by this path is not another one, moved.
+    final known = {for (final s in songs) s.path};
+    final moves = findMoves(missing, [
+      for (final s in present)
+        if (!known.contains(s.path)) s,
+    ]);
     if (moves.isNotEmpty) await _relink(moves);
     final found = {for (final m in moves) m.from.path};
     final left = [
