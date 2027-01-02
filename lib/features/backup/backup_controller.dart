@@ -5,6 +5,7 @@ import 'package:music_player/features/backup/backup.dart';
 import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/moved_songs/moved_songs_controller.dart';
 import 'package:music_player/features/playback/play_history.dart';
+import 'package:music_player/features/playlists/places.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
 import 'package:music_player/features/sound/equalizer_controller.dart';
@@ -26,12 +27,14 @@ class BackupController {
     final history = await _ref.read(playHistoryProvider.future);
     final sound = await _ref.read(soundProvider.future);
     final equalizer = await _ref.read(equalizerProvider.future);
+    final places = await _ref.read(placesProvider.future);
     final wanted = {
       ...playlists.favorites,
       for (final p in playlists.all) ...p.paths,
       for (final p in history.plays) p.path,
       ...sound.paths,
       ...equalizer.paths,
+      for (final p in places.values) p.path,
     };
     final songs = {
       for (final s in await _ref.read(missingSongsProvider.future)) s.path: s,
@@ -43,6 +46,7 @@ class BackupController {
       history: history,
       sound: sound,
       equalizer: equalizer,
+      places: places,
       settings: await _ref.read(settingsProvider.future),
       songs: [for (final path in wanted) ?songs[path]],
     );
@@ -70,6 +74,7 @@ class BackupController {
       if (backup.equalizer case final equalizer?) {
         await _equalizer.replace(equalizer);
       }
+      if (backup.places case final places?) await _places.replace(places);
       final missing = await _missing.takeOver(
         backup.songs,
         present: _library.scanned,
@@ -90,6 +95,7 @@ class BackupController {
   PlayHistoryController get _history => _ref.read(playHistoryProvider.notifier);
   SettingsController get _settings => _ref.read(settingsProvider.notifier);
   SoundController get _sound => _ref.read(soundProvider.notifier);
+  PlacesController get _places => _ref.read(placesProvider.notifier);
   EqualizerController get _equalizer => _ref.read(equalizerProvider.notifier);
   MissingSongsController get _missing =>
       _ref.read(missingSongsProvider.notifier);
@@ -101,6 +107,7 @@ class BackupController {
     _settings.documentName: _settings.replaceRaw,
     _sound.documentName: _sound.replaceRaw,
     _equalizer.documentName: _equalizer.replaceRaw,
+    _places.documentName: _places.replaceRaw,
     _missing.documentName: _missing.replaceRaw,
   };
 }

@@ -7,6 +7,7 @@ import 'package:music_player/features/library/library.dart';
 import 'package:music_player/features/library/song_tile.dart';
 import 'package:music_player/features/playback/mini_player.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
+import 'package:music_player/features/playlists/places.dart';
 import 'package:music_player/features/sound/equalizer_sheet.dart';
 import 'package:music_player/features/sound/profiles.dart';
 import 'package:music_player/features/sound/sound_sheet.dart';
@@ -159,22 +160,58 @@ class PlayButtons extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final playback = ref.read(playbackProvider.notifier);
-    return Wrap(
+    final id = playlist;
+    final point = id == null
+        ? null
+        : resumePoint(
+            songs,
+            ref.watch(placesProvider.select((p) => p.value?[id])),
+          );
+    void start() =>
+        playback.playSongs(songs, shuffle: false, playlist: playlist);
+    final buttons = Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
-        FilledButton.icon(
-          onPressed: () =>
-              playback.playSongs(songs, shuffle: false, playlist: playlist),
-          icon: const Icon(Icons.play_arrow),
-          label: const Text('再生'),
-        ),
+        if (point == null)
+          FilledButton.icon(
+            onPressed: start,
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('再生'),
+          )
+        else ...[
+          FilledButton.icon(
+            onPressed: () =>
+                playback.resumePlaylist(songs, id!, shuffle: false),
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('続きから再生'),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: start,
+            icon: const Icon(Icons.replay),
+            label: const Text('最初から'),
+          ),
+        ],
         FilledButton.tonalIcon(
           onPressed: () =>
               playback.playSongs(songs, shuffle: true, playlist: playlist),
           icon: const Icon(Icons.shuffle),
           label: const Text('シャッフル'),
         ),
+      ],
+    );
+    if (point == null) return buttons;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text(
+          '続き：${songs[point.start].title}（${formatClock(point.position)}）',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        buttons,
       ],
     );
   }

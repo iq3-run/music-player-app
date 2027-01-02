@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:music_player/features/playback/play_history.dart';
+import 'package:music_player/features/playlists/places.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
 import 'package:music_player/features/sound/equalizer.dart';
@@ -33,6 +34,7 @@ class Backup {
     required this.songs,
     this.sound,
     this.equalizer,
+    this.places,
   });
 
   /// Throws a [BackupException] unless all of it can be read.
@@ -75,6 +77,10 @@ class Backup {
             Equalizer.fromJson,
           ),
         },
+        places: switch (json['places']) {
+          null => null,
+          final places => placesFromJson(places as Map<String, dynamic>),
+        },
         songs: [
           for (final s in json['songs'] as List)
             Song.fromJson(s as Map<String, dynamic>),
@@ -93,6 +99,7 @@ class Backup {
   /// Null in backups of older versions, which did not have them.
   final SoundProfiles? sound;
   final EqualizerProfiles? equalizer;
+  final Places? places;
 
   /// Those that the rest refers to, to find them again on another device.
   final List<Song> songs;
@@ -107,6 +114,10 @@ class Backup {
       'settings': settings.toJson(),
       'sound': ?sound?.toJson((s) => s.toJson()),
       'equalizer': ?equalizer?.toJson((e) => e.toJson()),
+      'places': ?switch (places) {
+        null => null,
+        final places => placesToJson(places),
+      },
       'songs': [for (final s in songs) s.toJson()],
     }),
   );

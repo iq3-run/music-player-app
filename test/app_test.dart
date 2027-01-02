@@ -198,6 +198,38 @@ void main() {
     expect(find.text('寝る前'), findsOneWidget);
   });
 
+  testWidgets('プレイリストを続きから、または最初から再生できる', (tester) async {
+    final app = await _open(
+      tester,
+      documents: {
+        'playlists.json': jsonEncode({
+          'playlists': [
+            {
+              'id': '1',
+              'name': '通勤',
+              'paths': ['/music/朝.mp3', '/music/昼.mp3', '/music/夜.mp3'],
+            },
+          ],
+          'favorites': <String>[],
+        }),
+        'places.json': jsonEncode({
+          '1': {'path': '/music/昼.mp3', 'ms': 83000},
+        }),
+      },
+    );
+    await tester.tapAndWait(find.text('プレイリスト'));
+    await tester.tapAndWait(find.text('通勤'));
+    expect(find.text('続き：昼（1:23）'), findsOneWidget);
+    await tester.tapAndWait(find.text('続きから再生'));
+    expect(app.player.title, '昼');
+    expect(app.player.position, const Duration(seconds: 83));
+    await tester.tapAndWait(find.text('最初から'));
+    expect(app.player.title, '朝');
+    expect(app.player.position, Duration.zero);
+    expect(find.text('再生'), findsOneWidget);
+    expect(find.text('続きから再生'), findsNothing);
+  });
+
   group('プレイリストの画面から曲を追加する', () {
     Future<_App> openAddSongs(WidgetTester tester) async {
       final app = await _open(tester);

@@ -11,6 +11,7 @@ import 'package:music_player/features/loudness/loudness_controller.dart';
 import 'package:music_player/features/moved_songs/moves.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/play_queue.dart';
+import 'package:music_player/features/playlists/places.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
 import 'package:music_player/features/sound/equalizer.dart';
@@ -193,10 +194,12 @@ class PlaybackController extends Notifier<PlaybackState> {
     List<Song> songs, {
     String? playlist,
     int start = 0,
+    Duration position = Duration.zero,
     bool? shuffle,
   }) async {
     if (songs.isEmpty) return;
     await _restored;
+    await _rememberPlace();
     var queue = PlayQueue.of(
       songs,
       newId: _newId,
@@ -209,7 +212,33 @@ class PlaybackController extends Notifier<PlaybackState> {
       queue = queue.shuffle(random);
     }
     _failures = 0;
-    await _load(queue, play: true);
+    await _load(queue, position: position, play: true);
+  }
+
+  /// Goes on where [playlist] was left, or starts it if there is no such
+  /// place. [songs] are those it has now.
+  Future<void> resumePlaylist(
+    List<Song> songs,
+    String playlist, {
+    bool? shuffle,
+  }) async {
+    await _restored;
+    // It may be what plays right now.
+    await _rememberPlace();
+    Place? place;
+    try {
+      place = (await ref.read(placesProvider.future))[playlist];
+    } on Object catch (e) {
+      debugPrint('Starting from the beginning: $e');
+    }
+    final point = resumePoint(songs, place);
+    await playSongs(
+      songs,
+      playlist: playlist,
+      start: point?.start ?? 0,
+      position: point?.position ?? Duration.zero,
+      shuffle: shuffle,
+    );
   }
 
   Future<void> enqueue(List<Song> songs, {required bool next}) async {
@@ -368,6 +397,8 @@ class PlaybackController extends Notifier<PlaybackState> {
   }) async {
     _failedId = null;
     _setCurrent(queue);
+    // Otherwise it would count again each time the user comes back to it.
+    if (_song case final song?) _counted = position >= _playedAfter(song);
     final entries = queue.entries;
     await _command(() async {
       if (entries.isEmpty) await _player.pause();
@@ -384,7 +415,7 @@ class PlaybackController extends Notifier<PlaybackState> {
     });
     _reportedId = queue.current?.id;
     await _saveQueue();
-    if (position == Duration.zero) await _savePosition();
+    if (play || position == Duration.zero) await _savePosition();
   }
 
   Future<void> _replaceOthers(PlayQueue queue) async {
@@ -476,9 +507,7 @@ class PlaybackController extends Notifier<PlaybackState> {
       _failures = 0;
       state = state.copyWith(failedTitle: () => null);
     }
-    final half = song.duration ~/ 2;
-    if (!_counted &&
-        position >= (half < _countsAsPlayed ? half : _countsAsPlayed)) {
+    if (!_counted && position >= _playedAfter(song)) {
       _counted = true;
       unawaited(
         ref
@@ -490,6 +519,11 @@ class PlaybackController extends Notifier<PlaybackState> {
     if ((position - _savedPosition).abs() >= _positionInterval) {
       unawaited(_savePosition());
     }
+  }
+
+  static Duration _playedAfter(Song song) {
+    final half = song.duration ~/ 2;
+    return half < _countsAsPlayed ? half : _countsAsPlayed;
   }
 
   /// Goes on with the next song, but not forever: all songs may be gone, as
@@ -688,7 +722,29 @@ class PlaybackController extends Notifier<PlaybackState> {
     },
   );
 
+  /// For the playlist that the current song is from. Shuffled, the songs that
+  /// follow are not the rest of the playlist, so the last place stays.
+  Future<void> _rememberPlace() async {
+    final current = state.queue.current;
+    final playlist = current?.playlist;
+    if (playlist == null ||
+        state.queue.isShuffled ||
+        _unsettled > 0 ||
+        _failedId != null) {
+      return;
+    }
+    try {
+      await ref.read(placesProvider.notifier).remember(playlist, (
+        path: current!.song.path,
+        position: _player.position,
+      ));
+    } on Object catch (e) {
+      debugPrint('Place in the playlist not saved: $e');
+    }
+  }
+
   Future<void> _savePosition() {
+    unawaited(_rememberPlace());
     _savedPosition = _player.position;
     return _write(
       _positionDocument,
