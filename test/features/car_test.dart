@@ -142,6 +142,31 @@ void main() {
     expect(car.player.title, '朝');
   });
 
+  test('プレイリストを続きから再生できる', () async {
+    final car = _Car();
+    final playlists = car.container.read(playlistsProvider.notifier);
+    await playlists.put(
+      Playlist(
+        id: 'drive',
+        name: '運転',
+        paths: [for (final s in _songs) s.path],
+      ),
+    );
+    const drive = ['プレイリスト', '運転'];
+    expect(_titles(await car.open(drive)), isNot(contains('続きから再生')));
+    await car.play([...drive, _songs[2].title]);
+    car.player.advance(const Duration(minutes: 1));
+    for (final resume in [
+      () => car.play([...drive, '続きから再生']),
+      () => car.handler.playFromSearch('運転'),
+    ]) {
+      await car.play(['アルバム', '春', '朝']);
+      await resume();
+      expect(car.player.title, _songs[2].title);
+      expect(car.player.position, const Duration(minutes: 1));
+    }
+  });
+
   test('長い一覧は分けて見せ、再生は全体を続ける', () async {
     final car = _Car(
       songs: [

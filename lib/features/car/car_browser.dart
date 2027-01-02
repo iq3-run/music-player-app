@@ -9,6 +9,7 @@ import 'package:music_player/features/library/library_controller.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
 import 'package:music_player/features/playlists/auto_playlists.dart';
+import 'package:music_player/features/playlists/places.dart';
 import 'package:music_player/features/playlists/playlist.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:music_player/features/settings/settings_controller.dart';
@@ -40,6 +41,7 @@ typedef _Found = ({List<Song> songs, String? playlist});
 ///
 /// - `[kind, argument]` for a list, with the index to start from as a third
 ///   part if it is one part of a long list
+/// - `['playlist', ID, 'resume']` to go on where it was left
 /// - `[kind, argument, 'play', path]` for a song in that list, or without the
 ///   path for the whole list in random order
 ///
@@ -154,6 +156,9 @@ class CarBrowser {
         return items.skip(from).take(longestCarList).toList();
       }
       return [
+        if (found case (:final songs, playlist: final playlist?)
+            when resumePoint(songs, await _place(playlist)) != null)
+          MediaItem(id: jsonEncode([kind, arg, 'resume']), title: '続きから再生'),
         if (found != null && found.songs.length > 1)
           MediaItem(id: jsonEncode([kind, arg, 'play']), title: 'シャッフル再生'),
         if (items.length <= longestCarList)
@@ -251,8 +256,25 @@ class CarBrowser {
       } else {
         await _playback.playSongs(songs, shuffle: true, playlist: playlist);
       }
+    } else if (_decoded(id) case [
+      'playlist',
+      final String playlist,
+      'resume',
+    ]) {
+      if (await _find('playlist', playlist) case (:final songs, playlist: _)) {
+        await _playback.resumePlaylist(songs, playlist, shuffle: false);
+      }
     }
   });
+
+  Future<Place?> _place(String playlist) async {
+    try {
+      return (await _container.read(placesProvider.future))[playlist];
+    } on Object catch (e) {
+      debugPrint('No place to go on from: $e');
+      return null;
+    }
+  }
 
   Future<List<MediaItem>> search(String query) => _orEmpty(() async {
     if (!await _isAllowed) return const [];
@@ -298,7 +320,9 @@ class CarBrowser {
       ]) {
         final (:songs, :playlist) = await _named(words);
         if (songs.isEmpty) continue;
-        await _playback.playSongs(songs, shuffle: false, playlist: playlist);
+        await (playlist == null
+            ? _playback.playSongs(songs, shuffle: false)
+            : _playback.resumePlaylist(songs, playlist, shuffle: false));
         played = true;
         return;
       }

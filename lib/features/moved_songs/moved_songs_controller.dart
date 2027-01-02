@@ -5,6 +5,7 @@ import 'package:music_player/features/loudness/loudness_controller.dart';
 import 'package:music_player/features/moved_songs/moves.dart';
 import 'package:music_player/features/playback/play_history.dart';
 import 'package:music_player/features/playback/playback_controller.dart';
+import 'package:music_player/features/playlists/places.dart';
 import 'package:music_player/features/playlists/playlists_controller.dart';
 import 'package:music_player/features/sound/equalizer_controller.dart';
 import 'package:music_player/features/sound/sound_controller.dart';
@@ -116,6 +117,7 @@ class MissingSongsController extends DocumentNotifier<List<Song>> {
 
   Future<void> _relink(List<Move> moves) async {
     await ref.read(playlistsProvider.notifier).relink(moves);
+    await ref.read(placesProvider.notifier).relink(moves);
     await ref.read(playHistoryProvider.notifier).relink(moves);
     await ref.read(loudnessProvider.notifier).relink(moves);
     await ref.read(soundProvider.notifier).relink(moves);
